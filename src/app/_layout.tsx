@@ -54,6 +54,10 @@ function Navigation() {
         />
         <Stack.Screen name="createPlan" options={{ title: "Criar Plano" }} />
         <Stack.Screen name="createPlot" options={{ title: "Criar Talhão" }} />
+        <Stack.Screen
+          name="createSupply"
+          options={{ title: "Cadastrar Insumo" }}
+        />
       </Stack.Protected>
     </Stack>
   );

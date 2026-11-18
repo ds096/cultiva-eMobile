@@ -113,9 +113,10 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 
 - Cadastrar identificação, quantidade, unidade de medida e custo total da aquisição. Cada nova aquisição é um novo cadastro.
 - Não implementar baixa automática, saldo disponível ou bloqueio por estoque calculado.
-- O produtor marca manualmente o insumo como esgotado; ele deixa de estar disponível para novas utilizações.
+- O produtor pode marcar manualmente o insumo como esgotado ou disponível; enquanto esgotado, ele deixa de estar disponível para novas utilizações.
 - Manter insumos esgotados e seus valores nos lançamentos anteriores, sem modificar o histórico.
 - Quantidade cadastrada maior que zero; quantidades utilizadas positivas; custos não negativos; unidades compatíveis.
+- Cadastro local de aquisição: nome obrigatório, observação opcional, unidades `kg`, `g`, `L`, `mL` e `un.`, quantidade e custo total como strings decimais com até duas casas, normalizadas com ponto. A interface permite cadastrar, listar e alterar a situação após confirmação; o repositório preserva seus dados por perfil. Os cálculos ainda não estão implementados.
 - Não presumir conversão automática entre unidades incompatíveis.
 - Definir precisão, normalização, cálculos, arredondamento e representação de valores ausentes antes de implementar cálculos. A política detalhada mencionada no material anterior não foi fornecida integralmente nesta conversa.
 
@@ -142,7 +143,7 @@ O [GUIA.md](GUIA.md) organiza os módulos e registra o histórico de aprendizage
 
 | Pendência | Definir antes de |
 | --- | --- |
-| Campos de insumos e regras de lembretes | Implementar os respectivos formulários e funcionalidades. |
+| Campos adicionais de insumos e regras de lembretes | Definir antes de ampliar os respectivos formulários e funcionalidades. |
 | Política decimal de custos e unidades | Implementar cálculos e lançamentos. |
 | Exclusão de atividade com lançamento | Disponibilizar essa operação. |
 | Calendário e regras de lembretes | Implementar essas funcionalidades. |

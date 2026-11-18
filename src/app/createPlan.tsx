@@ -39,6 +39,7 @@ import {
   type FormInput,
 } from "../components/FormControls";
 import { theme, tokens } from "../theme/theme";
+import { DiscardChangesModal } from "../components/DiscardChangesModal";
 
 registerTranslation("pt", pt);
 
@@ -98,6 +99,8 @@ export default function CreatePlanScreen() {
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const saveLock = useRef(false);
+  const pendingRemoval = useRef<(() => void) | null>(null);
+  const [discardVisible, setDiscardVisible] = useState(false);
   const nextActivityId = useRef(0);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const descriptionRef = useRef<FormInput>(null);
@@ -151,17 +154,10 @@ export default function CreatePlanScreen() {
   const disablePrevention = usePreventRemove(
     dirty && !leaving,
     ({ repeat }) => {
-      Alert.alert("Descartar alterações?", "O plano ainda não foi salvo.", [
-        { text: "Continuar editando", style: "cancel" },
-        {
-          text: "Descartar",
-          style: "destructive",
-          onPress: () => {
-            setLeaving(true);
-            repeat();
-          },
-        },
-      ]);
+      // Guarda a navegação solicitada até o usuário confirmar o descarte.
+      pendingRemoval.current = repeat;
+      Keyboard.dismiss();
+      setDiscardVisible(true);
     },
   );
   function showFeedback(message: string) {
@@ -289,6 +285,21 @@ export default function CreatePlanScreen() {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
+      <DiscardChangesModal
+        visible={discardVisible}
+        message="O plano ainda não foi salvo."
+        onContinue={() => {
+          pendingRemoval.current = null;
+          setDiscardVisible(false);
+        }}
+        onDiscard={() => {
+          const repeat = pendingRemoval.current;
+          pendingRemoval.current = null;
+          setDiscardVisible(false);
+          setLeaving(true);
+          repeat?.();
+        }}
+      />
       <KeyboardAvoidingView
         behavior="padding"
         keyboardVerticalOffset={headerHeight}

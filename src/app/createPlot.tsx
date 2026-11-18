@@ -10,7 +10,7 @@ import {
 import { Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { router } from "expo-router";
+import { router, usePreventRemove } from "expo-router";
 import { plotRepository } from "../repositories/plotRepository";
 import { useProfile } from "../context/ProfileContext";
 import {
@@ -28,6 +28,7 @@ import {
   type FormInput,
 } from "../components/FormControls";
 import { theme, tokens } from "../theme/theme";
+import { DiscardChangesModal } from "../components/DiscardChangesModal";
 
 type FormCrop = Crop & { id: string };
 const emptyFields = {
@@ -55,6 +56,20 @@ export default function CreatePlotScreen() {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const nextCropId = useRef(0);
   const saveLock = useRef(false);
+  const pendingRemoval = useRef<(() => void) | null>(null);
+  const [discardVisible, setDiscardVisible] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  // Inclui culturas já adicionadas e também campos ainda não adicionados.
+  const dirty =
+    Object.values(fields).some((value) => value !== "") || crops.length > 0;
+  const disablePrevention = usePreventRemove(
+    dirty && !leaving,
+    ({ repeat }) => {
+      pendingRemoval.current = repeat;
+      Keyboard.dismiss();
+      setDiscardVisible(true);
+    },
+  );
   // Cada referência permite levar o foco ao campo seguinte sem fechar o teclado.
   const areaRef = useRef<FormInput>(null);
   const yearRef = useRef<FormInput>(null);
@@ -197,6 +212,8 @@ export default function CreatePlotScreen() {
     }
     // Navegação fica fora do tratamento de persistência: uma falha de navegação
     // após gravar não pode liberar outra gravação do mesmo cadastro.
+    setLeaving(true);
+    disablePrevention();
     Keyboard.dismiss();
     router.dismissTo({
       pathname: destination,
@@ -207,6 +224,21 @@ export default function CreatePlotScreen() {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
+      <DiscardChangesModal
+        visible={discardVisible}
+        message="O talhão ainda não foi salvo."
+        onContinue={() => {
+          pendingRemoval.current = null;
+          setDiscardVisible(false);
+        }}
+        onDiscard={() => {
+          const repeat = pendingRemoval.current;
+          pendingRemoval.current = null;
+          setDiscardVisible(false);
+          setLeaving(true);
+          repeat?.();
+        }}
+      />
       {/* O cabeçalho nativo mantém o retorno e protege a área segura superior. */}
 
       <KeyboardAvoidingView
