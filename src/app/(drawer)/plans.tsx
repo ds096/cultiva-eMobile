@@ -69,6 +69,9 @@ export default function PlansScreen() {
               onPressDetails={(id) =>
                 router.push({ pathname: "/plan/[id]", params: { id } })
               }
+              onPressApply={(planId) =>
+                router.push({ pathname: "/importActivities", params: { planId } })
+              }
             />
           )}
           ListEmptyComponent={

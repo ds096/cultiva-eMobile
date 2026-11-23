@@ -138,7 +138,7 @@ Um módulo agrupa várias atividades; não é uma tarefa para executar de uma ve
 | 4. Persistência e talhões    | Manter cadastros e revisões no dispositivo                              | Concluído por decisão do responsável em concluída em 11/11/2026 |
 | 5. Menu e navegação          | Definir o menu, sua presença nas telas e os comportamentos de navegação | Concluído por decisão do responsável em concluída em 11/11/2026 |
 | 6. Planos de manejo          | Criar modelos próprios de atividades                                    | Pendente                                                        |
-| 7. Atividades dos talhões    | Importar cópias e organizar o planejamento                              | Pendente                                                        |
+| 7. Atividades dos talhões    | Importar cópias e organizar o planejamento                              | Importação local implementada. Gestão pendente                  |
 | 8. Insumos e cálculos        | Cadastrar aquisições e definir cálculos confiáveis                      | Pendente                                                        |
 | 9. Lançamento único          | Registrar execução uma única vez, sem edição posterior                  | Pendente                                                        |
 | 10. Fotos e histórico        | Preservar fotos e consultar o que foi realizado                         | Pendente                                                        |
@@ -402,6 +402,15 @@ Os pontos 2, 3 e 5 de [REVISAO-PERFIL.md](REVISAO-PERFIL.md) orientaram a etapa.
 4. **7.4 — Gerir planejamento:** permitir ajustes e exclusões autorizados; apresentar Em aberto e Atrasada. A conclusão será produzida pelo lançamento no módulo 9.
 
 **Critérios de conclusão:** editar o plano não altera atividades importadas; repetir uma operação não duplica cópias; nova importação intencional é distinguível. Não existe situação Iniciada nem exclusão em cascata do histórico.
+
+### Importação local — 23/11/2026
+
+- **Planos de manejo → Aplicar ao Talhão** abre o formulário com o plano escolhido. **Talhões → Ver planejamento → Importar atividades** abre o mesmo formulário com o destino escolhido. Cada importação tem um único talhão de destino.
+- As atividades começam marcadas. O produtor pode desmarcar itens e alterar ou limpar a data inicial de cada cópia. Por exemplo, início em 20/11/2026 e duração de três dias resultam em término previsto em 23/11/2026. A situação aparece como **Atrasada** a partir do dia seguinte ao término.
+- A confirmação envia os IDs do plano, do talhão e das atividades selecionadas, as datas iniciais escolhidas e um ID da operação. O repositório valida o conjunto e salva as cópias e o registro da operação na mesma escrita. Repetir a tentativa usa o mesmo ID. Abrir e confirmar outra importação cria IDs novos, mesmo para o mesmo talhão e plano.
+- Para conferir, importe duas atividades de um plano com três, ajustando uma data e limpando a outra. Abra o planejamento e confira quantidade, datas e situação. Repita pelo outro caminho e confira que os lotes aparecem como atividades distintas. O histórico das atividades realizadas continua previsto para o módulo 10.
+- `node --test tests/plotActivityRepository.test.cjs` verifica as regras com MMKV simulado, incluindo falha antes da gravação e perda da confirmação depois de gravar.
+- Em um emulador Android x86_64, foram verificados os dois caminhos, a persistência ao reabrir o app e uma importação em modo avião. A confirmação ficou acima da barra por gestos e da barra de três botões. Com fonte a 150%, os botões do card de plano ocuparam duas linhas e ficaram acessíveis. A verificação em aparelho físico permanece pendente.
 
 ## Módulo 8 — Insumos e cálculos
 

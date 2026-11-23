@@ -92,7 +92,13 @@ export default function PlotsScreen() {
         }
 
         renderItem={({ item }) => (
-          <PlotCard plot={item} onPressDetails={handleViewDetails} />
+          <PlotCard
+            plot={item}
+            onPressDetails={handleViewDetails}
+            onPressPlanning={(id) =>
+              router.push({ pathname: "/plotPlanning/[id]", params: { id } })
+            }
+          />
         )}
         ListEmptyComponent={
           <Text>Você ainda não possui talhões cadastrados.</Text>

@@ -52,6 +52,14 @@ function Navigation() {
           name="plan/[id]"
           options={{ title: "Detalhes do plano" }}
         />
+        <Stack.Screen
+          name="plotPlanning/[id]"
+          options={{ title: "Planejamento do talhão" }}
+        />
+        <Stack.Screen
+          name="importActivities"
+          options={{ title: "Importar atividades" }}
+        />
         <Stack.Screen name="createPlan" options={{ title: "Criar Plano" }} />
         <Stack.Screen name="createPlot" options={{ title: "Criar Talhão" }} />
         <Stack.Screen

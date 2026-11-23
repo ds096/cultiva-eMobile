@@ -1,15 +1,17 @@
 import { StyleSheet, View } from "react-native";
-import { Button, Text } from "react-native-paper";
+import { Text } from "react-native-paper";
 import type { Plan } from "../domain/plan";
 import { tokens } from "../theme/theme";
+import { FormButton } from "./FormControls";
 
 type PlanCardProps = {
   plan: Plan;
   onPressDetails: (id: string) => void;
+  onPressApply: (id: string) => void;
 };
 
 // Segue o mesmo padrão visual do card de talhão e identifica o plano na ação.
-export function PlanCard({ plan, onPressDetails }: PlanCardProps) {
+export function PlanCard({ plan, onPressDetails, onPressApply }: PlanCardProps) {
   const count = plan.activities.length;
   return (
     <View style={styles.card}>
@@ -18,14 +20,19 @@ export function PlanCard({ plan, onPressDetails }: PlanCardProps) {
       <Text>
         {count} {count === 1 ? "atividade" : "atividades"}
       </Text>
-      <Button
-        mode="outlined"
-        onPress={() => onPressDetails(plan.id)}
-        accessibilityLabel={`Ver detalhes do plano ${plan.name}`}
-        contentStyle={styles.buttonContent}
-      >
-        Ver detalhes
-      </Button>
+      <View style={styles.actions}>
+        <FormButton
+          label="Ver detalhes"
+          variant="secondary"
+          onPress={() => onPressDetails(plan.id)}
+          accessibilityLabel={`Ver detalhes do plano ${plan.name}`}
+        />
+        <FormButton
+          label="Aplicar ao Talhão"
+          onPress={() => onPressApply(plan.id)}
+          accessibilityLabel={`Aplicar o plano ${plan.name} ao talhão`}
+        />
+      </View>
     </View>
   );
 }
@@ -33,11 +40,16 @@ export function PlanCard({ plan, onPressDetails }: PlanCardProps) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: tokens.color.surface,
-    borderColor: tokens.color.border,
+    borderColor: tokens.color.primary,
     borderWidth: 1,
     borderRadius: tokens.radius.card,
     padding: tokens.space.md,
     gap: tokens.space.sm,
   },
-  buttonContent: { minHeight: tokens.size.touch },
+  actions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: tokens.space.sm,
+  },
 });

@@ -29,7 +29,6 @@ import {
   normalizeActivityName,
   normalizePlanActivityInput,
   validateEstimatedDurationDays,
-  validatePlannedStartDate,
   type ActivityCategory,
   type PlanActivityInput,
 } from "../domain/activity";
@@ -40,6 +39,12 @@ import {
 } from "../components/FormControls";
 import { theme, tokens } from "../theme/theme";
 import { DiscardChangesModal } from "../components/DiscardChangesModal";
+import {
+  dateFromDisplay,
+  dateToDisplay,
+  formatDate,
+  toDomainDate,
+} from "../utilities/activityDateInput";
 
 registerTranslation("pt", pt);
 
@@ -54,34 +59,6 @@ const emptyActivity = {
 type ActivityFields = typeof emptyActivity;
 type ActivityErrors = Partial<Record<keyof ActivityFields, string>>;
 type DraftActivity = { id: string; input: PlanActivityInput };
-
-// A interface usa DD/MM/AAAA; o domínio normaliza o dia para meia-noite UTC.
-function toDomainDate(value: string): string | undefined {
-  if (!value.trim()) return undefined;
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
-  if (!match) throw new Error("Informe uma data real no formato DD/MM/AAAA.");
-  return validatePlannedStartDate(`${match[3]}-${match[2]}-${match[1]}`);
-}
-function formatDate(value: string): string {
-  return value.slice(0, 10).split("-").reverse().join("/");
-}
-
-// Trabalha com componentes locais para evitar mudanças de dia por fuso horário.
-function dateFromDisplay(value: string): Date | undefined {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
-  if (!match) return undefined;
-  const date = new Date(0);
-  date.setFullYear(Number(match[3]), Number(match[2]) - 1, Number(match[1]));
-  date.setHours(12, 0, 0, 0);
-  return date;
-}
-
-function dateToDisplay(date: Date): string {
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = String(date.getFullYear()).padStart(4, "0");
-  return `${day}/${month}/${year}`;
-}
 
 export default function CreatePlanScreen() {
   const { email } = useProfile();

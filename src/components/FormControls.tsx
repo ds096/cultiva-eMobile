@@ -189,6 +189,7 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.color.textSecondary },
   error: { color: tokens.color.error },
   button: {
+    maxWidth: "100%",
     borderRadius: tokens.radius.input,
     overflow: "hidden",
     borderWidth: 1,
