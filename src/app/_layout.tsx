@@ -61,6 +61,7 @@ function Navigation() {
           options={{ title: "Importar atividades" }}
         />
         <Stack.Screen name="createPlan" options={{ title: "Criar Plano" }} />
+        <Stack.Screen name="activityForm" options={{ title: "Atividade" }} />
         <Stack.Screen name="createPlot" options={{ title: "Criar Talhão" }} />
         <Stack.Screen
           name="createSupply"

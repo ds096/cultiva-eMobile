@@ -1,5 +1,5 @@
 import { calculatePlannedEndDate } from "./activity";
-import { getPlotActivityStatus, type PlotActivity } from "./plotActivity";
+import { getPlotActivityStatus, type CalendarActivity } from "./plotActivity";
 
 export type CalendarDay<T> = {
   date: string;
@@ -21,12 +21,10 @@ export function shiftCalendarMonth(
   const date = firstDayOfMonth(month);
   date.setUTCMonth(date.getUTCMonth() + offset);
   const year = date.getUTCFullYear();
-  return year >= 1 && year <= 9999
-    ? date.toISOString().slice(0, 7)
-    : undefined;
+  return year >= 1 && year <= 9999 ? date.toISOString().slice(0, 7) : undefined;
 }
 
-export function getCalendarMonth<T extends PlotActivity>(
+export function getCalendarMonth<T extends CalendarActivity>(
   month: string,
   activities: readonly T[],
   localDay: string,
@@ -45,6 +43,12 @@ export function getCalendarMonth<T extends PlotActivity>(
   const overdueActivities: T[] = [];
   // Só os períodos que cruzam o mês entram na grade. Atrasos anteriores entram na lista.
   const periods = activities.flatMap((activity) => {
+    if (activity.standaloneExecutionDate) {
+      const date = activity.standaloneExecutionDate.slice(0, 10);
+      return date >= firstDay && date <= lastDay
+        ? [{ activity, start: date, end: date }]
+        : [];
+    }
     const start = activity.plannedStartDate?.slice(0, 10);
     if (!start || start > lastDay) return [];
     const end =

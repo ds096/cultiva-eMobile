@@ -30,10 +30,7 @@ export function CalendarMonthDays({
   const [width, setWidth] = useState(0);
   // Mede o espaço já disponível dentro da área segura, sem reaplicar insets.
   const useList = width < weekdays.length * tokens.size.touch || fontScale > 1;
-  const cells = [
-    ...Array.from({ length: firstWeekday }, () => null),
-    ...days,
-  ];
+  const cells = [...Array.from({ length: firstWeekday }, () => null), ...days];
   const weeks = Array.from(
     { length: Math.ceil(cells.length / weekdays.length) },
     (_, row) =>
@@ -89,7 +86,12 @@ export function CalendarMonthDays({
       {useList ? (
         <View style={styles.dateList}>
           {days
-            .filter((day) => day.date === today || day.activities.length > 0)
+            .filter(
+              (day) =>
+                day.date === today ||
+                day.date === selectedDate ||
+                day.activities.length > 0,
+            )
             .map(renderDay)}
         </View>
       ) : (
@@ -107,7 +109,10 @@ export function CalendarMonthDays({
                 day ? (
                   renderDay(day)
                 ) : (
-                  <View key={column} style={[styles.dayButton, styles.gridDay]} />
+                  <View
+                    key={column}
+                    style={[styles.dayButton, styles.gridDay]}
+                  />
                 ),
               )}
             </View>

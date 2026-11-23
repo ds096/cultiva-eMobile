@@ -53,6 +53,8 @@ const {
 const { planRepository } = require("../src/repositories/planRepository.ts");
 const { plotRepository } = require("../src/repositories/plotRepository.ts");
 const { getPlotActivityStatus } = require("../src/domain/plotActivity.ts");
+const { getCalendarMonth } = require("../src/domain/calendar.ts");
+const { localCalendarDay } = require("../src/utilities/activityDateInput.ts");
 Module._load = originalLoad;
 
 function setup(email) {
@@ -233,4 +235,168 @@ test("preserva o documento quando o formato armazenado é desconhecido", () => {
   assert.throws(() => repo.list(email, plot.id), /Documento/);
   assert.throws(() => repo.importFromPlan(email, command), /Documento/);
   assert.equal(values.get(key), original);
+});
+
+function storedActivities(email) {
+  return JSON.parse(
+    stores
+      .get(activityStore)
+      .get(`plot-activities:${encodeURIComponent(email)}`),
+  );
+}
+
+test("lê a versão 1 sem regravar e mantém a origem e os recibos na próxima escrita", () => {
+  const email = "migracao@example.com";
+  const { plot, command } = setup(email);
+  const receipt = repo.importFromPlan(email, command);
+  const { activities, imports } = storedActivities(email);
+  const legacy = JSON.stringify({ schemaVersion: 1, activities, imports });
+  const key = `plot-activities:${encodeURIComponent(email)}`;
+  const values = stores.get(activityStore);
+  values.set(key, legacy);
+  assert.equal(repo.listByProfile(email)[0].origin.importId, receipt.id);
+  assert.equal(values.get(key), legacy);
+  assert.deepEqual(repo.importFromPlan(email, command), receipt);
+  assert.equal(values.get(key), legacy);
+
+  const planned = repo.createPlanned(email, {
+    id: "planejamento-v2",
+    plotId: plot.id,
+    input: { name: "  Replantio  ", notify: false },
+  });
+  assert.equal(planned.name, "Replantio");
+  assert.equal(planned.status, "open");
+  assert.equal(planned.origin, undefined);
+  assert.equal(planned.plannedStartDate, undefined);
+  const updated = storedActivities(email);
+  assert.equal(updated.schemaVersion, 2);
+  assert.deepEqual(updated.activities.slice(0, activities.length), activities);
+  assert.deepEqual(updated.imports, imports);
+  assert.deepEqual(updated.launches, []);
+  assert.deepEqual(repo.importFromPlan(email, command), receipt);
+});
+
+test("lança uma atividade planejada uma vez, preserva a previsão e isola os perfis", () => {
+  const email = "execucao-planejada@example.com";
+  const other = "outro-perfil@example.com";
+  const { plot } = setup(email);
+  const plan = {
+    id: "planejamento-1",
+    plotId: plot.id,
+    input: { name: "Poda", plannedStartDate: "2024-02-28", notify: false },
+  };
+  assert.throws(() => repo.createPlanned(other, plan), /talhão/);
+  const planned = repo.createPlanned(email, plan);
+  assert.deepEqual(repo.createPlanned(email, plan), planned);
+  const command = {
+    id: "execucao-1",
+    kind: "planned",
+    activityId: planned.id,
+    executionDate: "2024-02-29",
+    notes: "  Feito pela manhã  ",
+  };
+  assert.throws(() => repo.launch(other, command), /atividade/);
+  const before = activityWrites();
+  assert.throws(
+    () => repo.launch(email, { ...command, executionDate: "2023-02-29" }),
+    /válida/,
+  );
+  assert.throws(
+    () => repo.launch(email, { ...command, executionDate: "" }),
+    /data de execução/,
+  );
+  assert.throws(
+    () => repo.launch(email, { ...command, executionDate: "9999-12-31" }),
+    /hoje ou anterior/,
+  );
+  assert.equal(activityWrites(), before);
+  assert.equal(repo.list(email, plot.id)[0].status, "open");
+
+  const launch = repo.launch(email, command);
+  assert.deepEqual(repo.launch(email, command), launch);
+  assert.throws(
+    () => repo.launch(email, { ...command, id: "segunda-execucao" }),
+    /já foi concluída/,
+  );
+  assert.equal(activityWrites(), before + 1);
+  assert.equal(launch.notes, "Feito pela manhã");
+  const [calendarActivity] = repo.listForCalendar(email);
+  assert.equal(calendarActivity.status, "completed");
+  assert.equal(calendarActivity.plannedStartDate, "2024-02-28T00:00:00.000Z");
+  assert.equal(calendarActivity.standaloneExecutionDate, undefined);
+  const february = getCalendarMonth(
+    "2024-02",
+    [calendarActivity],
+    localCalendarDay(new Date()),
+  );
+  assert.deepEqual(february.days[27].activities, [calendarActivity]);
+  assert.deepEqual(february.days[28].activities, []);
+});
+
+test("o avulso aparece no dia realizado e falhas de escrita não criam duplicatas", () => {
+  const email = "execucao-avulsa@example.com";
+  const { plot } = setup(email);
+  const before = activityWrites();
+  const command = {
+    id: "execucao-avulsa-1",
+    kind: "standalone",
+    plotId: plot.id,
+    name: "Irrigação",
+    executionDate: "2024-02-29",
+  };
+  shouldFail = true;
+  try {
+    assert.throws(() => repo.launch(email, command), /Falha na gravação/);
+    assert.deepEqual(repo.listByProfile(email), []);
+  } finally {
+    shouldFail = false;
+  }
+  failAfterCommit = true;
+  try {
+    assert.throws(() => repo.launch(email, command), /Confirmação perdida/);
+  } finally {
+    failAfterCommit = false;
+  }
+  const launch = repo.launch(email, command);
+  assert.equal(activityWrites(), before + 1);
+  const data = storedActivities(email);
+  assert.equal(data.activities.length, 1);
+  assert.equal(data.activities[0].status, "completed");
+  assert.equal(data.launches.length, 1);
+  assert.equal(data.launches[0].id, launch.id);
+  assert.equal(data.launches[0].activityId, data.activities[0].id);
+
+  const activities = repo.listForCalendar(email);
+  const localDay = localCalendarDay(new Date());
+  const february = getCalendarMonth("2024-02", activities, localDay);
+  assert.deepEqual(february.monthActivities, activities);
+  assert.deepEqual(february.days[28].activities, activities);
+  assert.deepEqual(
+    getCalendarMonth("2024-03", activities, localDay).monthActivities,
+    [],
+  );
+});
+
+test("uma falha ao concluir pelo card não deixa a atividade concluída sem lançamento", () => {
+  const email = "execucao-atomica@example.com";
+  const { command } = setup(email);
+  repo.importFromPlan(email, command);
+  const [activity] = repo.listByProfile(email);
+  const launch = {
+    id: "execucao-atomica-1",
+    kind: "planned",
+    activityId: activity.id,
+    executionDate: localCalendarDay(new Date()),
+  };
+  shouldFail = true;
+  try {
+    assert.throws(() => repo.launch(email, launch), /Falha na gravação/);
+    assert.equal(repo.listByProfile(email)[0].status, "open");
+    assert.deepEqual(storedActivities(email).launches, []);
+  } finally {
+    shouldFail = false;
+  }
+  const receipt = repo.launch(email, launch);
+  assert.equal(repo.listByProfile(email)[0].status, "completed");
+  assert.deepEqual(repo.launch(email, launch), receipt);
 });

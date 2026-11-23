@@ -1,14 +1,14 @@
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { IconButton, Text } from "react-native-paper";
 import { getCalendarMonth, shiftCalendarMonth } from "../domain/calendar";
-import type { PlotActivity } from "../domain/plotActivity";
+import type { CalendarActivity } from "../domain/plotActivity";
 import { tokens } from "../theme/theme";
 import { formatDate, localCalendarDay } from "../utilities/activityDateInput";
 import { CalendarMonthDays, calendarActivityCount } from "./CalendarMonthDays";
-import { FormButton } from "./FormControls";
+import { CardActions, FormButton } from "./FormControls";
 import { PlotActivityCard } from "./PlotActivityCard";
 
 const monthNames = [
@@ -28,7 +28,7 @@ const monthNames = [
 
 export type PlotCalendarData = {
   hasPlots: boolean;
-  activities: (PlotActivity & { plotName: string })[];
+  activities: (CalendarActivity & { plotName: string })[];
 };
 
 type CalendarView = { month: string; selectedDate?: string };
@@ -38,12 +38,33 @@ function todayView(): CalendarView {
   return { month: today.slice(0, 7), selectedDate: today };
 }
 
-export function PlotCalendar({ hasPlots, activities }: PlotCalendarData) {
+type Props = PlotCalendarData & {
+  savedDate?: string;
+  savedId?: string;
+  onPlan: (date?: string) => void;
+  onLaunch: (date?: string) => void;
+  onLaunchPlanned: (activityId: string) => void;
+};
+
+export function PlotCalendar({
+  hasPlots,
+  activities,
+  savedDate,
+  savedId,
+  onPlan,
+  onLaunch,
+  onLaunchPlanned,
+}: Props) {
   const [{ month, selectedDate }, setView] = useState(todayView);
+  const focusedSave = useRef<string | undefined>(undefined);
   useFocusEffect(
     useCallback(() => {
-      setView(todayView());
-    }, []),
+      // Aplica o dia do salvamento uma vez. Voltar ou cancelar preserva a seleção.
+      if (savedId && savedDate && focusedSave.current !== savedId) {
+        focusedSave.current = savedId;
+        setView({ month: savedDate.slice(0, 7), selectedDate: savedDate });
+      }
+    }, [savedDate, savedId]),
   );
   const today = localCalendarDay(new Date());
   const { days, firstWeekday, monthActivities, overdueActivities } = useMemo(
@@ -73,7 +94,11 @@ export function PlotCalendar({ hasPlots, activities }: PlotCalendarData) {
         <View style={styles.monthNavigation}>
           <IconButton
             icon={({ color, size }) => (
-              <MaterialDesignIcons name="chevron-left" color={color} size={size} />
+              <MaterialDesignIcons
+                name="chevron-left"
+                color={color}
+                size={size}
+              />
             )}
             accessibilityLabel="Mês anterior"
             disabled={!previousMonth}
@@ -90,7 +115,11 @@ export function PlotCalendar({ hasPlots, activities }: PlotCalendarData) {
           </Text>
           <IconButton
             icon={({ color, size }) => (
-              <MaterialDesignIcons name="chevron-right" color={color} size={size} />
+              <MaterialDesignIcons
+                name="chevron-right"
+                color={color}
+                size={size}
+              />
             )}
             accessibilityLabel="Mês seguinte"
             disabled={!nextMonth}
@@ -105,39 +134,33 @@ export function PlotCalendar({ hasPlots, activities }: PlotCalendarData) {
           selectedDate={selectedDate}
           onSelect={(date) => setView({ month, selectedDate: date })}
         />
-        {!hasPlots && (
-          <Text>Você ainda não possui talhões cadastrados.</Text>
-        )}
+        {!hasPlots && <Text>Você ainda não possui talhões cadastrados.</Text>}
       </View>
 
-      {selectedDay && (
-        <View style={styles.section}>
-          {selectedDay.activities.length > 0 && (
-            <Text
-              variant="titleMedium"
-              accessibilityRole="header"
-              accessibilityLiveRegion="polite"
-            >
-              {`${formatDate(selectedDay.date)} - ${calendarActivityCount(selectedDay.activities.length)}`}
-            </Text>
-          )}
-          {/* As ações ficam desabilitadas até seus fluxos existirem. */}
-          <View style={styles.activityActions}>
-            <FormButton
-              label="Lançar atividade"
-              compact
-              disabled
-              onPress={() => {}}
-            />
-            <FormButton
-              label="Planejar atividade"
-              compact
-              disabled
-              onPress={() => {}}
-            />
-          </View>
-        </View>
-      )}
+      <View style={styles.section}>
+        {selectedDay && (
+          <Text
+            variant="titleMedium"
+            accessibilityRole="header"
+            accessibilityLiveRegion="polite"
+          >
+            {`${formatDate(selectedDay.date)} - ${calendarActivityCount(selectedDay.activities.length)}`}
+          </Text>
+        )}
+        <CardActions>
+          <FormButton
+            label="Lançar atividade"
+            disabled={!hasPlots}
+            onPress={() => onLaunch(selectedDate)}
+          />
+          <FormButton
+            label="Planejar atividade"
+            variant="secondary"
+            disabled={!hasPlots}
+            onPress={() => onPlan(selectedDate)}
+          />
+        </CardActions>
+      </View>
       {activitySections
         .filter(({ items }) => items.length > 0)
         .map(({ title, items }) => (
@@ -151,6 +174,11 @@ export function PlotCalendar({ hasPlots, activities }: PlotCalendarData) {
                 activity={activity}
                 plotName={activity.plotName}
                 localDay={today}
+                onPress={
+                  activity.status === "open"
+                    ? () => onLaunchPlanned(activity.id)
+                    : undefined
+                }
               />
             ))}
           </View>
@@ -168,9 +196,4 @@ const styles = StyleSheet.create({
     margin: 0,
   },
   monthTitle: { flex: 1, textAlign: "center" },
-  activityActions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: tokens.space.xs,
-  },
 });
