@@ -18,9 +18,11 @@ const indicators = {
 export function PlotActivityCard({
   activity,
   localDay,
+  plotName,
 }: {
   activity: PlotActivity;
   localDay: string;
+  plotName?: string;
 }) {
   const start = activity.plannedStartDate;
   const end = calculatePlannedEndDate(start, activity.estimatedDurationDays);
@@ -30,6 +32,7 @@ export function PlotActivityCard({
   return (
     <View style={styles.card}>
       <Text variant="titleMedium">{activity.name}</Text>
+      {plotName && <Text>Talhão: {plotName}</Text>}
       <View style={styles.status}>
         <MaterialDesignIcons
           name={icon}

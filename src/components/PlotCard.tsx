@@ -3,7 +3,7 @@ import { Text } from "react-native-paper";
 import type { Plot } from "../domain/plot";
 import { getCurrentRevision } from "../domain/plot";
 import { tokens } from "../theme/theme";
-import { FormButton } from "./FormControls";
+import { CardActions, FormButton } from "./FormControls";
 
 type PlotCardProps = {
   plot: Plot;
@@ -26,7 +26,7 @@ export function PlotCard({ plot, onPressDetails, onPressPlanning }: PlotCardProp
           </Text>
         </View>
       ))}
-      <View style={styles.actions}>
+      <CardActions>
         <FormButton
           label="Ver detalhes"
           variant="secondary"
@@ -35,10 +35,11 @@ export function PlotCard({ plot, onPressDetails, onPressPlanning }: PlotCardProp
         />
         <FormButton
           label="Ver planejamento"
+          variant="secondary"
           onPress={() => onPressPlanning(plot.id)}
           accessibilityLabel={`Ver planejamento do talhão ${currentData.name}`}
         />
-      </View>
+      </CardActions>
     </View>
   );
 }
@@ -50,12 +51,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: tokens.radius.card,
     padding: tokens.space.md,
-    gap: tokens.space.sm,
-  },
-  actions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
     gap: tokens.space.sm,
   },
 });

@@ -123,8 +123,12 @@ function readDocument(key: string): Document {
 }
 
 export const plotActivityRepository = {
+  listByProfile(profileEmail: string): PlotActivity[] {
+    return readDocument(profileKey(profileEmail)).activities;
+  },
+
   list(profileEmail: string, plotId: string): PlotActivity[] {
-    return readDocument(profileKey(profileEmail)).activities.filter(
+    return plotActivityRepository.listByProfile(profileEmail).filter(
       (activity) => activity.plotId === plotId,
     );
   },

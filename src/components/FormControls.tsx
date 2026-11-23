@@ -7,7 +7,12 @@ import {
   TextInput,
   TouchableRipple,
 } from "react-native-paper";
-import type { ComponentProps, RefObject } from "react";
+import {
+  Children,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { theme, tokens } from "../theme/theme";
 
 type FieldProps = Pick<
@@ -99,6 +104,7 @@ type ButtonProps = {
   variant?: "primary" | "secondary" | "remove";
   disabled?: boolean;
   loading?: boolean;
+  compact?: boolean;
   accessibilityLabel?: string;
 };
 
@@ -137,6 +143,7 @@ export function FormButton({
   variant = "primary",
   disabled = false,
   loading = false,
+  compact = false,
   accessibilityLabel,
 }: ButtonProps) {
   const primary = variant === "primary";
@@ -159,18 +166,37 @@ export function FormButton({
       }
       style={[
         styles.button,
+        compact && styles.compactButton,
         primary ? styles.primary : styles.secondaryButton,
         variant === "remove" && styles.remove,
         disabled && styles.disabled,
       ]}
     >
-      <View style={styles.buttonContent}>
+      <View
+        style={[styles.buttonContent, compact && styles.compactButtonContent]}
+      >
         {loading && <ActivityIndicator size="small" color={color} />}
-        <Text variant="labelLarge" style={[styles.buttonLabel, { color }]}>
+        <Text
+          variant={compact ? "labelMedium" : "labelLarge"}
+          style={[styles.buttonLabel, { color }]}
+        >
           {label}
         </Text>
       </View>
     </TouchableRipple>
+  );
+}
+
+export function CardActions({ children }: { children: ReactNode }) {
+  const { fontScale } = useWindowDimensions();
+  // Os botões dividem a largura interna do card ou ocupam uma linha cada.
+  const actionSize = { flexBasis: 140 * fontScale };
+  return (
+    <View style={styles.cardActions}>
+      {Children.map(children, (action) => (
+        <View style={[styles.cardAction, actionSize]}>{action}</View>
+      ))}
+    </View>
   );
 }
 
@@ -194,6 +220,10 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     borderWidth: 1,
   },
+  compactButton: {
+    minWidth: tokens.size.touch,
+    flexShrink: 1,
+  },
   primary: {
     backgroundColor: tokens.color.primary,
     borderColor: tokens.color.primary,
@@ -216,5 +246,22 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: tokens.space.sm,
   },
+  // Reduz o padding sem diminuir o alvo de toque ou impedir a quebra do rótulo.
+  compactButtonContent: {
+    minHeight: tokens.size.touch,
+    paddingVertical: tokens.space.xs,
+    paddingHorizontal: tokens.space.xs,
+  },
   buttonLabel: { textAlign: "center", flexShrink: 1 },
+  cardActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: tokens.space.sm,
+  },
+  cardAction: {
+    flexGrow: 1,
+    flexShrink: 1,
+    maxWidth: "100%",
+    justifyContent: "center",
+  },
 });

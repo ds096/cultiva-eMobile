@@ -2,7 +2,7 @@ import { StyleSheet, View } from "react-native";
 import { Text } from "react-native-paper";
 import type { Plan } from "../domain/plan";
 import { tokens } from "../theme/theme";
-import { FormButton } from "./FormControls";
+import { CardActions, FormButton } from "./FormControls";
 
 type PlanCardProps = {
   plan: Plan;
@@ -20,7 +20,7 @@ export function PlanCard({ plan, onPressDetails, onPressApply }: PlanCardProps) 
       <Text>
         {count} {count === 1 ? "atividade" : "atividades"}
       </Text>
-      <View style={styles.actions}>
+      <CardActions>
         <FormButton
           label="Ver detalhes"
           variant="secondary"
@@ -29,10 +29,11 @@ export function PlanCard({ plan, onPressDetails, onPressApply }: PlanCardProps) 
         />
         <FormButton
           label="Aplicar ao Talhão"
+          variant="secondary"
           onPress={() => onPressApply(plan.id)}
           accessibilityLabel={`Aplicar o plano ${plan.name} ao talhão`}
         />
-      </View>
+      </CardActions>
     </View>
   );
 }
@@ -44,12 +45,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: tokens.radius.card,
     padding: tokens.space.md,
-    gap: tokens.space.sm,
-  },
-  actions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
     gap: tokens.space.sm,
   },
 });
