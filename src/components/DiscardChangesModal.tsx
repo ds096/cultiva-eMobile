@@ -6,6 +6,9 @@ import { tokens } from "../theme/theme";
 
 type Props = {
   visible: boolean;
+  title?: string;
+  continueLabel?: string;
+  confirmLabel?: string;
   message: string;
   onContinue: () => void;
   onDiscard: () => void;
@@ -14,6 +17,9 @@ type Props = {
 // A mesma confirmação protege os rascunhos e mantém as ações acessíveis em telas pequenas.
 export function DiscardChangesModal({
   visible,
+  title = "Descartar alterações?",
+  continueLabel = "Continuar editando",
+  confirmLabel = "Descartar",
   message,
   onContinue,
   onDiscard,
@@ -35,12 +41,12 @@ export function DiscardChangesModal({
             keyboardShouldPersistTaps="handled"
           >
             <Text variant="titleLarge" accessibilityRole="header">
-              Descartar alterações?
+              {title}
             </Text>
             <Text variant="bodyLarge">{message}</Text>
-            <FormButton label="Continuar editando" onPress={onContinue} />
+            <FormButton label={continueLabel} onPress={onContinue} />
             <FormButton
-              label="Descartar"
+              label={confirmLabel}
               variant="remove"
               onPress={onDiscard}
             />

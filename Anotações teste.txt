@@ -1,0 +1,42 @@
+Remover feedback de cadastro de talhão
+Componente de calendário de data Inicial no form de cadastro de plano demora para carregar, avliar como melhorar isso. Algumas datas nesse componente vem bugada, exemplo os dias 25 26 de novembro de 2026 apareceram somente o algorismo 2
+remover o campo duração em dias do cadastro de atividade. As atividades vão ter somente o campo data (elas ficam vencidas no final do dia)
+alterar nome Data inicial para Data
+Não precisa mais do nome da atividade. Vamos usar somente os campos Categoria e Observações, sendo que observações é opicional - no form de cadastro colocar Observações (opicional)
+
+--- tela importar atividades
+Na tela Importar atividades o campo Talhão de destino deve ser um campo select similar ao que é o campo Categoria no cadastro das atividaes dentro de um plano ( o mesmo vale para o campo plano de manejo). os dois campos vão ser desse tipo select. dependendo por onde o usuário acessa a tela um dos campos já vem preenchido com edição permitida para os dois campos. o primeiro campo deve ser em branco
+os cards das atividades do plano remover término previsto e mostrar a categoria da atividade e a descrição
+A confimarçãop da importação
+n atividades selecionadas
+Plano: nome do plano
+Talhão: nome e talhão
+
+avaliar outras possibilidades de feedback para o usuário durante a importação das atividades em um talhão
+depois da aplicação de um plano a talhão redirecionar o user para a tela de calendário
+
+--- tela de Planejar atividade
+ os campos Talhão e Categoria deve ser do tipo select como categoria citado anteriormente
+ remover botão escolher data no calendário o campo acima abre sozinho o canlendário quando o usuário vai editar o campo
+
+
+ --- tela de calendário
+ quando o usuário seleciona um dia, as atividades desse dia deve aparecer primeiro na lista da atividades do mês
+ atividades concluidas aparecem por ultimo.
+ Se em determinada data todas as atividades já foram concluidas remover o marcador no mapa
+ Se o usuário navegar enrte os meses mostrar as atividades em aberto e atrasadas
+
+
+ Os cards de plano de manejo devem ser ordenado conforme data de criação, cirado mais recente aparece primeiro
+
+ --- lançar atividade 
+ remover nome e colocar categoria.
+ data da execução abre o calendário quando o usuário clica para editar
+ incluir botão em cima de Salvar lançamento. Cancelar atividade. cacnelar alterar o status da atividade ela não aparece mais na tela de calendário
+ campo da categoria e talhão devem aparecer como um campo do tipo texto: como é em Observações (opicinal) porém sem permitir q o usuário edite
+
+ importante: avaliar forma de lidar com esses campos do tipo data. principalmente em relação a editação e inclsão de campos desse tipo
+
+
+ em meus talhões
+ Ver planejamento mostra só as atividades em aberto

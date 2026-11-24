@@ -3,6 +3,11 @@ import { createMMKV } from "react-native-mmkv";
 import {
   normalizeOptionalText,
   normalizePlanActivityInput,
+  readStoredActivity,
+  requireActivityCategory,
+  requireActivityDate,
+  validateCalendarDate,
+  type ActivityCategory,
   type PlanActivityInput,
 } from "../domain/activity";
 import {
@@ -22,7 +27,7 @@ export type ImportPlotActivitiesCommand = Readonly<{
   planId: string;
   selection: readonly Readonly<{
     planActivityId: string;
-    plannedStartDate?: string;
+    plannedDate: string;
   }>[];
 }>;
 
@@ -30,6 +35,7 @@ type ImportReceipt = Readonly<{
   id: string;
   plotId: string;
   count: number;
+  firstDate?: string;
 }>;
 
 type Document = {
@@ -54,7 +60,11 @@ export type LaunchActivityCommand = Readonly<{
 }> &
   (
     | Readonly<{ kind: "planned"; activityId: string }>
-    | Readonly<{ kind: "standalone"; plotId: string; name: string }>
+    | Readonly<{
+        kind: "standalone";
+        plotId: string;
+        category: ActivityCategory;
+      }>
   );
 
 let storage: ReturnType<typeof createMMKV> | undefined;
@@ -77,13 +87,15 @@ function isId(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-function readActivity(value: unknown, requireOrigin: boolean): PlotActivity {
+function readActivity(value: unknown, version: number): PlotActivity {
   if (
     !isRecord(value) ||
     !isId(value.id) ||
     !isId(value.plotId) ||
-    (value.status !== "open" && value.status !== "completed") ||
-    (requireOrigin && value.origin === undefined)
+    (value.status !== "open" &&
+      value.status !== "completed" &&
+      !(version === 3 && value.status === "cancelled")) ||
+    (version === 1 && value.origin === undefined)
   ) {
     throw new Error("Atividade do talhão armazenada inválida.");
   }
@@ -105,7 +117,7 @@ function readActivity(value: unknown, requireOrigin: boolean): PlotActivity {
     };
   }
   return {
-    ...normalizePlanActivityInput(value as unknown as PlanActivityInput),
+    ...readStoredActivity(value, version !== 3),
     id: value.id,
     plotId: value.plotId,
     status: value.status,
@@ -120,6 +132,9 @@ function readLaunch(value: unknown): ActivityLaunch {
     !isId(value.activityId) ||
     (value.kind !== "planned" && value.kind !== "standalone") ||
     typeof value.executionDate !== "string" ||
+    (value.createdAt !== undefined &&
+      (typeof value.createdAt !== "string" ||
+        !Number.isFinite(Date.parse(value.createdAt)))) ||
     (value.notes !== undefined && typeof value.notes !== "string")
   ) {
     throw new Error("Lançamento armazenado inválido.");
@@ -130,6 +145,7 @@ function readLaunch(value: unknown): ActivityLaunch {
     kind: value.kind,
     // Um ajuste no relógio do aparelho não deve invalidar lançamentos salvos.
     executionDate: validateExecutionDate(value.executionDate),
+    createdAt: value.createdAt,
     notes: normalizeOptionalText(value.notes),
   };
 }
@@ -141,11 +157,17 @@ function readReceipt(value: unknown): ImportReceipt {
     !isId(value.plotId) ||
     typeof value.count !== "number" ||
     !Number.isSafeInteger(value.count) ||
-    value.count < 1
+    value.count < 1 ||
+    (value.firstDate !== undefined && typeof value.firstDate !== "string")
   ) {
     throw new Error("Registro de importação inválido.");
   }
-  return { id: value.id, plotId: value.plotId, count: value.count };
+  return {
+    id: value.id,
+    plotId: value.plotId,
+    count: value.count,
+    firstDate: validateCalendarDate(value.firstDate),
+  };
 }
 
 function readDocument(key: string): Document {
@@ -153,23 +175,23 @@ function readDocument(key: string): Document {
   if (raw === undefined) return { activities: [], imports: [], launches: [] };
 
   const document: unknown = JSON.parse(raw);
+  const version = isRecord(document) ? document.schemaVersion : undefined;
   if (
     !isRecord(document) ||
-    (document.schemaVersion !== 1 && document.schemaVersion !== 2) ||
+    (version !== 1 && version !== 2 && version !== 3) ||
     !Array.isArray(document.activities) ||
     !Array.isArray(document.imports) ||
-    (document.schemaVersion === 2 && !Array.isArray(document.launches))
+    (version !== 1 && !Array.isArray(document.launches))
   ) {
     throw new Error("Documento de atividades dos talhões inválido.");
   }
   // A versão 1 só tinha importações. A próxima escrita persiste a versão nova.
-  const legacy = document.schemaVersion === 1;
   const activities = document.activities.map((value) =>
-    readActivity(value, legacy),
+    readActivity(value, version),
   );
   const imports = document.imports.map(readReceipt);
   const launches =
-    !legacy && Array.isArray(document.launches)
+    version !== 1 && Array.isArray(document.launches)
       ? document.launches.map(readLaunch)
       : [];
   const receipts = new Map(imports.map((receipt) => [receipt.id, receipt]));
@@ -196,7 +218,7 @@ function readDocument(key: string): Document {
       return (
         activity?.status !== "completed" ||
         (launch.kind === "standalone" &&
-          Boolean(activity.origin || activity.plannedStartDate))
+          Boolean(activity.origin || activity.plannedDate))
       );
     })
   ) {
@@ -206,7 +228,7 @@ function readDocument(key: string): Document {
 }
 
 function saveDocument(key: string, document: Document): void {
-  getStorage().set(key, JSON.stringify({ schemaVersion: 2, ...document }));
+  getStorage().set(key, JSON.stringify({ schemaVersion: 3, ...document }));
 }
 
 function requirePlot(profileEmail: string, plotId: string): void {
@@ -230,15 +252,21 @@ export const plotActivityRepository = {
 
   listForCalendar(profileEmail: string): CalendarActivity[] {
     const { activities, launches } = readDocument(profileKey(profileEmail));
-    const standaloneDates = new Map(
+    const standaloneLaunches = new Map(
       launches
         .filter(({ kind }) => kind === "standalone")
-        .map(({ activityId, executionDate }) => [activityId, executionDate]),
+        .map((launch) => [launch.activityId, launch]),
     );
-    return activities.map((activity) => ({
-      ...activity,
-      standaloneExecutionDate: standaloneDates.get(activity.id),
-    }));
+    return activities
+      .filter(({ status }) => status !== "cancelled")
+      .map((activity) => {
+        const launch = standaloneLaunches.get(activity.id);
+        return {
+          ...activity,
+          notes: launch?.notes ?? activity.notes,
+          standaloneExecutionDate: launch?.executionDate,
+        };
+      });
   },
 
   createPlanned(
@@ -266,6 +294,7 @@ export const plotActivityRepository = {
     requirePlot(profileEmail, command.plotId);
     const activity: PlotActivity = {
       ...normalizePlanActivityInput(command.input),
+      plannedDate: requireActivityDate(command.input.plannedDate),
       id: command.id,
       plotId: command.plotId,
       status: "open",
@@ -273,6 +302,26 @@ export const plotActivityRepository = {
     document.activities.push(activity);
     saveDocument(key, document);
     return activity;
+  },
+
+  cancel(profileEmail: string, activityId: string): void {
+    const key = profileKey(profileEmail);
+    const document = readDocument(key);
+    const index = document.activities.findIndex(({ id }) => id === activityId);
+    const activity = document.activities[index];
+    if (!activity) {
+      throw new PlotActivitySaveError(
+        "A atividade não está disponível neste perfil.",
+      );
+    }
+    requirePlot(profileEmail, activity.plotId);
+    if (activity.status === "cancelled") return;
+    if (activity.status === "completed") {
+      throw new PlotActivitySaveError("Esta atividade já foi concluída.");
+    }
+    // Uma única escrita conserva identidade e origem e não cria lançamento.
+    document.activities[index] = { ...activity, status: "cancelled" };
+    saveDocument(key, document);
   },
 
   launch(profileEmail: string, command: LaunchActivityCommand): ActivityLaunch {
@@ -294,9 +343,10 @@ export const plotActivityRepository = {
       );
     }
 
+    const now = new Date();
     const executionDate = validateExecutionDate(
       command.executionDate,
-      localCalendarDay(new Date()),
+      localCalendarDay(now),
     );
     const notes = normalizeOptionalText(command.notes);
     let activityId: string;
@@ -310,6 +360,9 @@ export const plotActivityRepository = {
           "A atividade não está disponível neste perfil.",
         );
       requirePlot(profileEmail, activity.plotId);
+      if (activity.status === "cancelled") {
+        throw new PlotActivitySaveError("Esta atividade foi cancelada.");
+      }
       if (activity.status === "completed") {
         throw new PlotActivitySaveError("Esta atividade já foi concluída.");
       }
@@ -322,7 +375,7 @@ export const plotActivityRepository = {
         throw new Error("ID de atividade duplicado.");
       }
       document.activities.push({
-        ...normalizePlanActivityInput({ name: command.name, notify: false }),
+        category: requireActivityCategory(command.category),
         id: activityId,
         plotId: command.plotId,
         status: "completed",
@@ -333,6 +386,7 @@ export const plotActivityRepository = {
       activityId,
       kind: command.kind,
       executionDate,
+      createdAt: now.toISOString(),
       notes,
     };
     // O MMKV recebe atividade e execução juntas para evitar conclusões parciais.
@@ -382,12 +436,10 @@ export const plotActivityRepository = {
       const id = randomUUID();
       if (allocatedIds.has(id)) throw new Error("ID de atividade duplicado.");
       allocatedIds.add(id);
-      // Uma data ausente na seleção limpa a data sem alterar o modelo.
       return {
-        ...normalizePlanActivityInput({
-          ...model,
-          plannedStartDate: choice.plannedStartDate,
-        }),
+        category: requireActivityCategory(model.category),
+        notes: model.notes ?? model.description,
+        plannedDate: requireActivityDate(choice.plannedDate),
         id,
         plotId: command.plotId,
         status: "open",
@@ -402,6 +454,7 @@ export const plotActivityRepository = {
       id: command.id,
       plotId: command.plotId,
       count: copies.length,
+      firstDate: copies.map(({ plannedDate }) => plannedDate).sort()[0],
     };
 
     // A gravação síncrona reúne recibo e cópias no mesmo documento.

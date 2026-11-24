@@ -23,18 +23,18 @@ require.extensions['.ts'] = (module, filename) => {
   module._compile(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, filename);
 };
 const { planRepository: repo } = require('../src/repositories/planRepository.ts');
-const { calculatePlannedEndDate, ACTIVITY_CATEGORIES } = require('../src/domain/activity.ts');
+const { validateCalendarDate, ACTIVITY_CATEGORIES } = require('../src/domain/activity.ts');
 Module._load = originalLoad;
 
-test('cálculo respeita calendário, bissextos, ausência e limite de ano', () => {
-  assert.equal(calculatePlannedEndDate('2026-11-10', 3), '2026-11-13');
-  assert.equal(calculatePlannedEndDate('2026-11-10T00:00:00.000Z', 3), '2026-11-13');
-  assert.throws(() => calculatePlannedEndDate('2026-11-10T12:00:00.000Z', 3));
-  assert.equal(calculatePlannedEndDate('2024-02-28', 2), '2024-03-01');
-  assert.equal(calculatePlannedEndDate('0001-12-31', 1), '0002-01-01');
-  assert.equal(calculatePlannedEndDate(undefined, 3), undefined);
-  assert.throws(() => calculatePlannedEndDate('9999-12-31', 1));
-  assert.throws(() => calculatePlannedEndDate('2026-02-29', 1));
+test('valida dias, bissextos e anos extremos sem deslocar a data', () => {
+  assert.equal(validateCalendarDate('2026-11-25'), '2026-11-25T00:00:00.000Z');
+  assert.equal(validateCalendarDate('2026-11-26T00:00:00.000Z'), '2026-11-26T00:00:00.000Z');
+  assert.throws(() => validateCalendarDate('2026-11-26T12:00:00.000Z'));
+  assert.equal(validateCalendarDate('2024-02-29'), '2024-02-29T00:00:00.000Z');
+  assert.equal(validateCalendarDate('0001-12-31'), '0001-12-31T00:00:00.000Z');
+  assert.equal(validateCalendarDate('9999-12-31'), '9999-12-31T00:00:00.000Z');
+  assert.equal(validateCalendarDate(undefined), undefined);
+  assert.throws(() => validateCalendarDate('2026-02-29'));
   assert.equal(ACTIVITY_CATEGORIES.length, 8);
 });
 
@@ -42,25 +42,28 @@ test('criação conjunta valida antes de uma escrita e preserva operações exis
   const email = ' TESTE@example.com ';
   const input = { name: ' Manejo ', description: ' teste ' };
   const before = writes;
-  assert.throws(() => repo.createWithActivities(email, input, [{ name: 'Válida', notify: false }, { name: ' ', notify: true }]));
+  // @ts-expect-error: simula dados não tipados para exercitar a validação do repositório.
+  assert.throws(() => repo.createWithActivities(email, input, [{ category: 'Irrigação' }, { category: ' ' }]));
   assert.equal(writes, before);
   assert.deepEqual(repo.list(email), []);
-  const plan = repo.createWithActivities(email, input, [{ name: ' Poda ', notify: false, plannedStartDate: '2026-11-10', estimatedDurationDays: 3 }]);
+  // @ts-expect-error: simula dados não tipados para exercitar a validação do repositório.
+  const plan = repo.createWithActivities(email, input, [{ category: ' Poda e manejo das plantas ', plannedDate: '2026-11-10' }]);
   assert.equal(writes, before + 1);
-  assert.equal(plan.activities[0].name, 'Poda');
-  assert.equal(plan.activities[0].plannedStartDate, '2026-11-10T00:00:00.000Z');
-  assert.equal(JSON.parse(values.get('plans:teste%40example.com')).schemaVersion, 2);
+  assert.equal(plan.activities[0].category, 'Poda e manejo das plantas');
+  assert.equal(plan.activities[0].plannedDate, '2026-11-10T00:00:00.000Z');
+  assert.equal(JSON.parse(values.get('plans:teste%40example.com')).schemaVersion, 3);
   assert.deepEqual(repo.getById(email, plan.id), plan);
   assert.deepEqual(repo.list('outro@example.com'), []);
   assert.throws(() => repo.createWithActivities(email, input, []));
-  assert.throws(() => repo.createWithActivities(email, { name: 'Outro' }, [{ name: 'A', category: 'Personalizada', notify: false }]));
+  // @ts-expect-error: simula dados não tipados para exercitar a validação do repositório.
+  assert.throws(() => repo.createWithActivities(email, { name: 'Outro' }, [{ category: 'Personalizada' }]));
   assert.equal(writes, before + 1);
   const empty = repo.create(email, { name: 'Vazio' });
   assert.deepEqual(empty.activities, []);
   const updated = repo.update(email, plan.id, { name: 'Alterado' });
   assert.deepEqual(updated.activities, plan.activities);
-  const activity = repo.addActivity(email, plan.id, { name: 'Colheita', notify: true });
-  repo.updateActivity(email, plan.id, activity.id, { name: 'Plantio', notify: false });
+  const activity = repo.addActivity(email, plan.id, { category: 'Colheita e pós-colheita' });
+  repo.updateActivity(email, plan.id, activity.id, { category: 'Plantio e replantio' });
   repo.removeActivity(email, plan.id, activity.id);
   repo.remove(email, empty.id);
   assert.equal(repo.list(email).length, 1);
@@ -69,10 +72,15 @@ test('criação conjunta valida antes de uma escrita e preserva operações exis
 test('migra datas antigas somente após validar todo o documento', () => {
   const email = 'migracao@example.com';
   const key = 'plans:migracao%40example.com';
-  const document = { schemaVersion: 1, plans: [{ id: 'p1', profileEmail: email, name: 'Plano', createdAt: '2026-01-01T00:00:00.000Z', activities: [{ id: 'a1', name: 'Poda', notify: false, plannedStartDate: '2026-11-10' }] }] };
+  const document = { schemaVersion: 1, plans: [{ id: 'p1', profileEmail: email, name: 'Plano', createdAt: '2026-01-01T00:00:00.000Z', activities: [{ id: 'a1', name: 'Poda', notify: false, plannedStartDate: '2026-11-10', estimatedDurationDays: 3, description: 'Depois da colheita' }] }] };
   values.set(key, JSON.stringify(document));
-  assert.equal(repo.list(email)[0].activities[0].plannedStartDate, '2026-11-10T00:00:00.000Z');
-  assert.equal(JSON.parse(values.get(key)).schemaVersion, 2);
+  assert.equal(repo.list(email)[0].activities[0].plannedDate, '2026-11-10T00:00:00.000Z');
+  assert.equal(JSON.parse(values.get(key)).schemaVersion, 3);
+  const [storedActivity] = JSON.parse(values.get(key)).plans[0].activities;
+  assert.equal(storedActivity.name, 'Poda');
+  assert.equal(storedActivity.description, 'Depois da colheita');
+  assert.equal(storedActivity.estimatedDurationDays, 3);
+  assert.equal(storedActivity.category, 'Outros');
   document.plans[0].activities[0].plannedStartDate = '2026-02-30';
   const invalid = JSON.stringify(document);
   values.set(key, invalid);

@@ -13,27 +13,24 @@ export const ACTIVITY_CATEGORIES = [
 // Deriva os valores aceitos da própria lista, evitando mantê-los em dois lugares.
 export type ActivityCategory = (typeof ACTIVITY_CATEGORIES)[number];
 
-// Dados editáveis da atividade-modelo; somente nome e indicador são obrigatórios.
+// A data do modelo pode ser preenchida mais tarde, durante a importação.
 export type PlanActivityInput = Readonly<{
-  name: string;
-  description?: string;
-  category?: ActivityCategory;
-  plannedStartDate?: string;
-  estimatedDurationDays?: number;
+  category: ActivityCategory;
+  plannedDate?: string;
   notes?: string;
-  notify: boolean;
 }>;
 
-// A atividade salva acrescenta uma identidade aos dados informados.
-export type PlanActivity = PlanActivityInput & Readonly<{ id: string }>;
+type LegacyActivityFields = Readonly<{
+  name?: string;
+  description?: string;
+  plannedStartDate?: string;
+  estimatedDurationDays?: number;
+  notify?: boolean;
+}>;
 
-// Remove espaços externos e rejeita nomes vazios ou valores de outro tipo.
-export function normalizeActivityName(name: string): string {
-  if (typeof name !== "string" || !name.trim()) {
-    throw new Error("Informe o nome da atividade.");
-  }
-  return name.trim();
-}
+export type PlanActivity = PlanActivityInput &
+  LegacyActivityFields &
+  Readonly<{ id: string }>;
 
 // Apenas ausência e texto vazio viram undefined; outros tipos geram erro.
 export function normalizeOptionalText(value?: string): string | undefined {
@@ -57,7 +54,7 @@ export function normalizeActivityCategory(
 }
 
 // Aceita o formato antigo e o UTC canônico, preservando o dia de calendário.
-export function validatePlannedStartDate(value?: string): string | undefined {
+export function validateCalendarDate(value?: string): string | undefined {
   const date = normalizeOptionalText(value);
   if (date === undefined) return undefined;
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:T00:00:00\.000Z)?$/.exec(date);
@@ -80,61 +77,78 @@ export function validatePlannedStartDate(value?: string): string | undefined {
   return `${match[1]}-${match[2]}-${match[3]}T00:00:00.000Z`;
 }
 
-// A duração ausente é aceita; quando informada, deve ser um inteiro seguro positivo.
-export function validateEstimatedDurationDays(
-  value?: number,
-): number | undefined {
-  if (value === undefined) return undefined;
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new Error("Informe uma duração em dias inteiros positivos.");
-  }
-  return value;
+export function requireActivityDate(value?: string): string {
+  const date = validateCalendarDate(value);
+  if (!date) throw new Error("Selecione a data da atividade.");
+  return date;
 }
 
-// Soma dias de calendário em UTC para não deslocar a data por fuso horário.
-// O contrato aceita anos de 0001 a 9999; resultados fora dele são inválidos.
-export function calculatePlannedEndDate(
-  startDate?: string,
-  durationDays?: number,
-): string | undefined {
-  const start = validatePlannedStartDate(startDate);
-  const duration = validateEstimatedDurationDays(durationDays);
-  if (start === undefined || duration === undefined) return undefined;
-  const [year, month, day] = start.slice(0, 10).split("-").map(Number);
-  const date = new Date(0);
-  date.setUTCFullYear(year, month - 1, day);
-  date.setUTCDate(date.getUTCDate() + duration);
-  if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() > 9999) {
-    throw new Error("A data final calculada está fora do intervalo permitido.");
-  }
-  return date.toISOString().slice(0, 10);
+export function requireActivityCategory(value?: string): ActivityCategory {
+  const category = normalizeActivityCategory(value);
+  if (!category) throw new Error("Selecione a categoria.");
+  return category;
 }
 
-// Não atribui valor padrão: a interface deve fornecer true ou false explicitamente.
-export function validateActivityNotify(value: boolean): boolean {
-  if (typeof value !== "boolean")
-    throw new Error("Indicador de notificação inválido.");
-  return value;
-}
-
-// Reúne as validações e devolve novos dados sem alterar o objeto recebido.
 export function normalizePlanActivityInput(
   input: PlanActivityInput,
 ): PlanActivityInput {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     throw new Error("Atividade inválida.");
   }
-  const startDate = validatePlannedStartDate(input.plannedStartDate);
-  const duration = validateEstimatedDurationDays(input.estimatedDurationDays);
-  // Verifica também se a combinação permite calcular uma data final válida.
-  calculatePlannedEndDate(startDate, duration);
   return {
-    name: normalizeActivityName(input.name),
-    description: normalizeOptionalText(input.description),
-    category: normalizeActivityCategory(input.category),
-    plannedStartDate: startDate,
-    estimatedDurationDays: duration,
+    category: requireActivityCategory(input.category),
+    plannedDate: validateCalendarDate(input.plannedDate),
     notes: normalizeOptionalText(input.notes),
-    notify: validateActivityNotify(input.notify),
+  };
+}
+
+// Mantém os campos antigos na próxima escrita e projeta a data inicial como
+// data única. Atividades antigas sem categoria entram em Outros.
+export function readStoredActivity(
+  value: Record<string, unknown>,
+  legacy: boolean,
+): PlanActivityInput & LegacyActivityFields {
+  const {
+    name,
+    description,
+    category,
+    plannedStartDate,
+    plannedDate,
+    estimatedDurationDays,
+    notes,
+    notify,
+  } = value;
+  if (
+    (legacy &&
+      (typeof name !== "string" ||
+        !name.trim() ||
+        typeof notify !== "boolean")) ||
+    (name !== undefined && typeof name !== "string") ||
+    (description !== undefined && typeof description !== "string") ||
+    (category !== undefined && typeof category !== "string") ||
+    (plannedStartDate !== undefined && typeof plannedStartDate !== "string") ||
+    (plannedDate !== undefined && typeof plannedDate !== "string") ||
+    (estimatedDurationDays !== undefined &&
+      (typeof estimatedDurationDays !== "number" ||
+        !Number.isSafeInteger(estimatedDurationDays) ||
+        estimatedDurationDays <= 0)) ||
+    (notes !== undefined && typeof notes !== "string") ||
+    (notify !== undefined && typeof notify !== "boolean")
+  ) {
+    throw new Error("Atividade armazenada inválida.");
+  }
+  const oldDate = validateCalendarDate(plannedStartDate);
+  return {
+    ...(name !== undefined && { name }),
+    ...(description !== undefined && { description }),
+    ...(plannedStartDate !== undefined && { plannedStartDate }),
+    ...(estimatedDurationDays !== undefined && { estimatedDurationDays }),
+    ...(notify !== undefined && { notify }),
+    category: legacy
+      ? (normalizeActivityCategory(category) ?? "Outros")
+      : requireActivityCategory(category),
+    plannedDate:
+      validateCalendarDate(plannedDate) ?? (legacy ? oldDate : undefined),
+    notes,
   };
 }

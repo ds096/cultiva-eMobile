@@ -4,7 +4,6 @@ import { router, useFocusEffect } from "expo-router";
 import { Button, Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { theme, tokens } from "../../theme/theme";
-import PlotCreatedFeedback from "../../components/PlotCreatedFeedback";
 import { PlanCard } from "../../components/PlanCard";
 import { useProfile } from "../../context/ProfileContext";
 import type { Plan } from "../../domain/plan";
@@ -12,7 +11,6 @@ import { planRepository } from "../../repositories/planRepository";
 
 type LoadStatus = "loading" | "ready" | "error";
 
-// Inclui a confirmação e o conteúdo na mesma área segura inferior.
 export default function PlansScreen() {
   const { email } = useProfile();
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -28,7 +26,12 @@ export default function PlansScreen() {
 
     setStatus("loading");
     try {
-      setPlans(planRepository.list(email));
+      setPlans(
+        planRepository
+          .list(email)
+          .reverse()
+          .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
+      );
       setStatus("ready");
     } catch {
       // Falha de leitura não deve ser apresentada como uma lista vazia.
@@ -44,7 +47,6 @@ export default function PlansScreen() {
       edges={["left", "right", "bottom"]}
       style={{ flex: 1, backgroundColor: theme.colors.background }}
     >
-      <PlotCreatedFeedback />
       {/* Fora da lista, o botão permanece no topo durante a rolagem. */}
       <View style={styles.header}>
         <Button
@@ -70,7 +72,10 @@ export default function PlansScreen() {
                 router.push({ pathname: "/plan/[id]", params: { id } })
               }
               onPressApply={(planId) =>
-                router.push({ pathname: "/importActivities", params: { planId } })
+                router.push({
+                  pathname: "/importActivities",
+                  params: { planId },
+                })
               }
             />
           )}

@@ -12,6 +12,10 @@ type Props = {
   firstWeekday: number;
   selectedDate?: string;
   today: string;
+  showAllDays?: boolean;
+  initialWidth?: number;
+  listAnchor?: { date: string; onLayout: (offset: number) => void };
+  maxDate?: string;
   onSelect: (date: string) => void;
 };
 
@@ -24,12 +28,17 @@ export function CalendarMonthDays({
   firstWeekday,
   selectedDate,
   today,
+  showAllDays = false,
+  initialWidth = 0,
+  listAnchor,
+  maxDate,
   onSelect,
 }: Props) {
   const { fontScale } = useWindowDimensions();
-  const [width, setWidth] = useState(0);
+  const [width, setWidth] = useState(initialWidth);
   // Mede o espaço já disponível dentro da área segura, sem reaplicar insets.
   const useList = width < weekdays.length * tokens.size.touch || fontScale > 1;
+  const layoutReady = width > 0 || fontScale > 1;
   const cells = [...Array.from({ length: firstWeekday }, () => null), ...days];
   const weeks = Array.from(
     { length: Math.ceil(cells.length / weekdays.length) },
@@ -43,22 +52,36 @@ export function CalendarMonthDays({
   function renderDay(day: CalendarDay<unknown>) {
     const selected = day.date === selectedDate;
     const isToday = day.date === today;
+    const disabled = Boolean(maxDate && day.date > maxDate);
     const dateLabel = formatDate(day.date);
     const count = day.activities.length;
+    const pendingLabel =
+      day.pendingCount === 1 ? "1 pendente" : `${day.pendingCount} pendentes`;
     const label = isToday ? `Hoje, ${dateLabel}` : dateLabel;
 
     return (
       <TouchableRipple
         key={day.date}
+        onLayout={
+          useList && listAnchor?.date === day.date
+            ? ({ nativeEvent }) => listAnchor.onLayout(nativeEvent.layout.y)
+            : undefined
+        }
         accessibilityRole="button"
-        accessibilityLabel={`${label}, ${calendarActivityCount(count)}`}
-        accessibilityState={{ selected }}
+        accessibilityLabel={
+          showAllDays
+            ? label
+            : `${label}, ${calendarActivityCount(count)}, ${pendingLabel}`
+        }
+        accessibilityState={{ selected, disabled }}
+        disabled={disabled}
         onPress={() => onSelect(day.date)}
         style={[
           styles.dayButton,
           useList ? styles.listDay : styles.gridDay,
           isToday && styles.today,
           selected && styles.selected,
+          disabled && styles.disabled,
         ]}
       >
         <View style={useList ? styles.listLabel : styles.gridLabel}>
@@ -68,11 +91,12 @@ export function CalendarMonthDays({
           >
             {useList ? label : Number(day.date.slice(-2))}
           </Text>
-          {!useList && (
+          {!useList && !showAllDays && (
             <View
               style={[
                 styles.dot,
-                count > 0 && (selected ? styles.selectedDot : styles.activeDot),
+                day.pendingCount > 0 &&
+                  (selected ? styles.selectedDot : styles.activeDot),
               ]}
             />
           )}
@@ -83,11 +107,13 @@ export function CalendarMonthDays({
 
   return (
     <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
-      {useList ? (
+      {/* Usa a largura do diálogo na abertura e confirma a medida após o layout. */}
+      {!layoutReady ? null : useList ? (
         <View style={styles.dateList}>
           {days
             .filter(
               (day) =>
+                showAllDays ||
                 day.date === today ||
                 day.date === selectedDate ||
                 day.activities.length > 0,
@@ -141,6 +167,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   gridDay: { flex: 1 },
+  disabled: { opacity: 0.5 },
   listDay: {
     backgroundColor: tokens.color.surface,
     borderColor: tokens.color.border,

@@ -3,28 +3,18 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { IconButton, Text } from "react-native-paper";
-import { getCalendarMonth, shiftCalendarMonth } from "../domain/calendar";
+import {
+  CALENDAR_MONTH_NAMES,
+  getCalendarMonth,
+  shiftCalendarMonth,
+} from "../domain/calendar";
 import type { CalendarActivity } from "../domain/plotActivity";
 import { tokens } from "../theme/theme";
 import { formatDate, localCalendarDay } from "../utilities/activityDateInput";
+import { useLocalCalendarDay } from "../utilities/useLocalCalendarDay";
 import { CalendarMonthDays, calendarActivityCount } from "./CalendarMonthDays";
 import { CardActions, FormButton } from "./FormControls";
 import { PlotActivityCard } from "./PlotActivityCard";
-
-const monthNames = [
-  "Janeiro",
-  "Fevereiro",
-  "Março",
-  "Abril",
-  "Maio",
-  "Junho",
-  "Julho",
-  "Agosto",
-  "Setembro",
-  "Outubro",
-  "Novembro",
-  "Dezembro",
-];
 
 export type PlotCalendarData = {
   hasPlots: boolean;
@@ -66,19 +56,20 @@ export function PlotCalendar({
       }
     }, [savedDate, savedId]),
   );
-  const today = localCalendarDay(new Date());
-  const { days, firstWeekday, monthActivities, overdueActivities } = useMemo(
-    () => getCalendarMonth(month, activities, today),
-    [activities, month, today],
-  );
+  const today = useLocalCalendarDay();
+  const { days, firstWeekday, pendingActivities, completedActivities } =
+    useMemo(
+      () => getCalendarMonth(month, activities, today, selectedDate),
+      [activities, month, today, selectedDate],
+    );
 
   const previousMonth = shiftCalendarMonth(month, -1);
   const nextMonth = shiftCalendarMonth(month, 1);
-  const monthTitle = `${monthNames[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}`;
+  const monthTitle = `${CALENDAR_MONTH_NAMES[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}`;
   const selectedDay = days.find((day) => day.date === selectedDate);
   const activitySections = [
-    { title: "Atividades do mês", items: monthActivities },
-    { title: "Atrasadas de meses anteriores", items: overdueActivities },
+    { title: "Atividades pendentes", items: pendingActivities },
+    { title: "Atividades concluídas", items: completedActivities },
   ];
 
   function showMonth(target?: string) {
@@ -161,6 +152,9 @@ export function PlotCalendar({
           />
         </CardActions>
       </View>
+      {hasPlots && !pendingActivities.length && !completedActivities.length && (
+        <Text>Nenhuma atividade para exibir neste mês.</Text>
+      )}
       {activitySections
         .filter(({ items }) => items.length > 0)
         .map(({ title, items }) => (

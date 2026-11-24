@@ -8,13 +8,14 @@ Este guia descreve os componentes próprios de `src/components` e seus usos no c
 | --- | --- | --- |
 | `AppDrawerContent` | [AppDrawerContent.tsx](AppDrawerContent.tsx) | [Layout do Drawer](../app/(drawer)/_layout.tsx) |
 | `PlotCard` | [PlotCard.tsx](PlotCard.tsx) | [Lista de talhões](../app/(drawer)/plots.tsx) |
-| `PlotCreatedFeedback` | [PlotCreatedFeedback.tsx](PlotCreatedFeedback.tsx) | [Tela de planos](../app/(drawer)/plans.tsx) |
+| `DateField` | [DateField.tsx](DateField.tsx) | Plano, importação, planejamento e lançamento |
+| `SelectField` | [SelectField.tsx](SelectField.tsx) | Plano, importação, planejamento e lançamento avulso |
 | `FormField` | [FormControls.tsx](FormControls.tsx) | [Cadastro de talhão](../app/createPlot.tsx) e [de plano](../app/createPlan.tsx) |
 | `FormButton` | [FormControls.tsx](FormControls.tsx) | [Cadastro de talhão](../app/createPlot.tsx) e [de plano](../app/createPlan.tsx) |
 | `PlotRemoveButton` | [FormControls.tsx](FormControls.tsx) | [Cadastro de talhão](../app/createPlot.tsx) |
 | `ProfileLanding` | [ProfileLanding.tsx](ProfileLanding.tsx) | [Tela inicial](../app/index.tsx) |
 
-`AppDrawerContent`, `PlotCreatedFeedback` e `ProfileLanding` são exportações padrão: são importados sem chaves. `PlotCard` e os três controles de `FormControls` são exportações nomeadas e usam chaves no import.
+`AppDrawerContent` e `ProfileLanding` são exportações padrão: são importados sem chaves. `PlotCard` e os três controles de `FormControls` são exportações nomeadas e usam chaves no import.
 
 ## AppDrawerContent
 
@@ -53,15 +54,11 @@ renderItem={({ item }) => (
 )}
 ```
 
-## PlotCreatedFeedback
+## DateField e SelectField
 
-**Função:** apresenta a confirmação de que o primeiro talhão foi salvo neste dispositivo.
+O `DateField` recebe o valor atual e chama `onChange` ao confirmar um dia. A data pode chegar em formato de dia ou UTC à meia-noite. O texto usa dia/mês/ano; a confirmação devolve UTC à meia-noite. `maxDate` restringe a data de execução a hoje ou antes. `onClear` é usado no modelo opcional.
 
-**Entrada:** não recebe props. Lê o parâmetro de rota `plotCreated` e verifica se a tela está em foco. O aviso só fica visível quando o parâmetro é a string `"true"` e a tela está focada.
-
-**Funcionamento:** mostra um `Snackbar` por 4.000 ms; ao fechá-lo, remove o parâmetro da rota. Seu wrapper tem posição relativa e não acrescenta insets, pois a tela de planos já reserva a área segura.
-
-**Fluxo:** após criar o primeiro talhão, `createPlot.tsx` navega para `/plans` com `plotCreated: "true"`. A tela de planos renderiza `<PlotCreatedFeedback />`. Nos cadastros seguintes, o destino é `/plots` sem esse parâmetro. A tela de planos ainda apresenta conteúdo em desenvolvimento.
+O `SelectField` recebe opções com identificador e rótulo. Exibe o rótulo correspondente e devolve o identificador escolhido. O padrão é compartilhado por Categoria, Talhão e Plano de manejo.
 
 ## FormControls
 

@@ -40,7 +40,6 @@ const emptyFields = {
 };
 type Field = keyof typeof emptyFields;
 type FormErrors = Partial<Record<Field | "crops", string>>;
-type Feedback = { kind: "success" | "error"; message: string };
 // O aviso geral é temporário; os erros dos campos têm um estado independente.
 const feedbackDuration = 4000;
 
@@ -49,7 +48,7 @@ export default function CreatePlotScreen() {
   const [fields, setFields] = useState(emptyFields);
   const [crops, setCrops] = useState<FormCrop[]>([]);
   const [errors, setErrors] = useState<FormErrors>({});
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const { email } = useProfile();
   const headerHeight = useHeaderHeight();
@@ -84,8 +83,8 @@ export default function CreatePlotScreen() {
   }, [feedback]);
 
   // Leva o aviso ao usuário mesmo quando Salvar é acionado no fim da rolagem.
-  function showFeedback(kind: Feedback["kind"], message: string) {
-    setFeedback({ kind, message });
+  function showFeedback(message: string) {
+    setFeedback(message);
     Keyboard.dismiss();
     scrollRef.current?.scrollTo({ y: 0, animated: true });
   }
@@ -175,7 +174,7 @@ export default function CreatePlotScreen() {
     }
     setErrors(validation);
     if (Object.keys(validation).length > 0) {
-      showFeedback("error", "Revise os campos indicados antes de salvar.");
+      showFeedback("Revise os campos indicados antes de salvar.");
       return;
     }
 
@@ -202,7 +201,6 @@ export default function CreatePlotScreen() {
       // Mantém a trava até a desmontagem, evitando salvamento duplicado.
     } catch {
       showFeedback(
-        "error",
         "Não foi possível salvar o talhão. Seus campos foram mantidos. Tente novamente.",
       );
       saveLock.current = false;
@@ -215,11 +213,7 @@ export default function CreatePlotScreen() {
     setLeaving(true);
     disablePrevention();
     Keyboard.dismiss();
-    router.dismissTo({
-      pathname: destination,
-      // Na lista, o novo talhão já confirma o sucesso do cadastro.
-      params: destination === "/plans" ? { plotCreated: "true" } : undefined,
-    });
+    router.dismissTo(destination);
   }
 
   return (
@@ -257,24 +251,15 @@ export default function CreatePlotScreen() {
             {feedback && (
               <View
                 testID="plot-feedback"
-                style={[
-                  styles.feedback,
-                  feedback.kind === "success"
-                    ? styles.success
-                    : styles.errorFeedback,
-                ]}
+                style={[styles.feedback, styles.errorFeedback]}
               >
                 <Text
                   variant="bodyLarge"
-                  style={
-                    feedback.kind === "success"
-                      ? styles.successText
-                      : styles.error
-                  }
+                  style={styles.error}
                   accessibilityRole="alert"
                   accessibilityLiveRegion="polite"
                 >
-                  {feedback.message}
+                  {feedback}
                 </Text>
               </View>
             )}
@@ -500,8 +485,6 @@ const styles = StyleSheet.create({
     padding: tokens.space.md,
     gap: tokens.space.sm,
   },
-  success: { backgroundColor: tokens.color.successBg },
   errorFeedback: { backgroundColor: tokens.color.errorBg },
-  successText: { color: tokens.color.success },
   error: { color: tokens.color.error },
 });

@@ -7,7 +7,7 @@ import { FormButton } from "../components/FormControls";
 import { ImportActivitiesForm } from "../components/ImportActivitiesForm";
 import { useProfile } from "../context/ProfileContext";
 import type { Plan } from "../domain/plan";
-import type { Plot } from "../domain/plot";
+import { getCurrentRevision, type Plot } from "../domain/plot";
 import { planRepository } from "../repositories/planRepository";
 import {
   PlotActivityImportError,
@@ -28,7 +28,6 @@ export default function ImportActivitiesScreen() {
     plotId?: string;
   }>();
   const [data, setData] = useState<LoadState>({ status: "loading" });
-  const [refresh, setRefresh] = useState(0);
 
   const load = useCallback(() => {
     if (!email) return;
@@ -46,25 +45,13 @@ export default function ImportActivitiesScreen() {
 
   useFocusEffect(load);
 
-  function reload() {
-    // A atualização explícita reinicia a seleção com os cadastros atuais.
-    setRefresh((value) => value + 1);
-    load();
-  }
-
   function importActivities(command: ImportPlotActivitiesCommand) {
     if (!email) {
       return { message: "Selecione um perfil para importar as atividades." };
     }
+    let receipt;
     try {
-      const receipt = plotActivityRepository.importFromPlan(email, command);
-      const destination = {
-        pathname: "/plotPlanning/[id]" as const,
-        params: { id: receipt.plotId },
-      };
-      // Reaproveita a tela de planejamento se ela abriu o formulário.
-      if (plotId) router.dismissTo(destination);
-      else router.replace(destination);
+      receipt = plotActivityRepository.importFromPlan(email, command);
     } catch (error) {
       return error instanceof PlotActivityImportError
         ? { message: error.message, refreshSelection: true }
@@ -73,6 +60,25 @@ export default function ImportActivitiesScreen() {
               "Não foi possível importar as atividades. Tente novamente.",
           };
     }
+    const plot =
+      data.status === "ready"
+        ? data.plots.find(({ id }) => id === receipt.plotId)
+        : undefined;
+    const plotName = plot
+      ? getCurrentRevision(plot).data.name
+      : "talhão selecionado";
+    const count =
+      receipt.count === 1
+        ? "1 atividade importada"
+        : `${receipt.count} atividades importadas`;
+    router.dismissTo({
+      pathname: "/calendar",
+      params: {
+        savedId: receipt.id,
+        savedDate: receipt.firstDate,
+        feedback: `${count} para ${plotName}.`,
+      },
+    });
   }
 
   return (
@@ -86,17 +92,17 @@ export default function ImportActivitiesScreen() {
             <Text accessibilityRole="alert">
               Não foi possível carregar os planos e talhões.
             </Text>
-            <FormButton label="Tentar novamente" onPress={reload} />
+            <FormButton label="Tentar novamente" onPress={load} />
           </>
         ) : data.status === "ready" && data.email === email ? (
           <ImportActivitiesForm
-            key={`${email}:${planId ?? ""}:${plotId ?? ""}:${refresh}`}
+            key={`${email}:${planId ?? ""}:${plotId ?? ""}`}
             plans={data.plans}
             plots={data.plots}
-            fixedPlanId={planId}
-            fixedPlotId={plotId}
+            initialPlanId={planId}
+            initialPlotId={plotId}
             onImport={importActivities}
-            onReload={reload}
+            onReload={load}
           />
         ) : (
           <ActivityIndicator accessibilityLabel="Carregando planos e talhões" />

@@ -164,7 +164,7 @@ Não apresentar uma rejeição do backend como simples falta de internet. O trat
 - Planos: “Você ainda não criou um plano de manejo.” Ação: “Criar plano”.
 - Histórico: “As atividades realizadas aparecerão aqui.”
 - Sem conexão: “Você está sem internet. Continue registrando suas atividades neste dispositivo.” Exibir somente nos fluxos que realmente funcionam offline.
-- Erro de formulário: explicar como corrigir, por exemplo “A data final deve ser igual ou posterior à data inicial”.
+- Erro de formulário: explicar como corrigir, por exemplo “Selecione a data desta atividade”.
 - Evitar códigos técnicos, “erro desconhecido” sem orientação e mensagens que culpem o produtor.
 - Mensagens temporárias não podem ser a única forma de perceber uma pendência persistente.
 
@@ -199,5 +199,5 @@ Referência para contraste: [W3C — Contrast (Minimum)](https://www.w3.org/WAI/
 - Preservar `#166534` como verde principal e as demais cores aprovadas. Estados de foco, pressionado, selecionado, desabilitado e elevação devem ser conferidos para que valores padrão da biblioteca não alterem a identidade ou prejudiquem o contraste.
 - Adaptar tipografia, espaçamentos, alturas mínimas, cantos e acessibilidade aos valores deste guia. Não assumir que o componente padrão já satisfaz todas essas medidas.
 - A entrega local usa a família Material Design Icons (`@react-native-vector-icons/material-design-icons`) integrada ao Paper e navegação inferior com Talhões, Calendário, Insumos, Planos de manejo e Configurações. Os rótulos preservam a escala da fonte e podem ocupar mais de uma linha; em tela estreita ou fonte ampliada, a navegação distribui as ações em duas linhas. Cabeçalhos usam `surfaceMuted`.
-- Calendário mensal usa as mesmas cores e rótulos dos cards. Em tela estreita ou fonte ampliada, apresentar as datas com atividades como uma lista mensal para preservar alvos de toque de 48 e leitura completa.
+- Calendário mensal usa as mesmas cores e rótulos dos cards. Em tela estreita ou fonte ampliada, apresentar as datas com atividades como uma lista mensal para preservar alvos de toque de 48 e leitura completa. O marcador indica uma atividade pendente. No seletor de data, a lista exibe todos os dias do mês para permitir escolher também as datas vazias.
 - As ações de acesso, saída e recuperação usam diretamente o `Button` do Paper, com altura mínima 52. A validação visual em Android/TalkBack e com fonte ampliada continua pendente.

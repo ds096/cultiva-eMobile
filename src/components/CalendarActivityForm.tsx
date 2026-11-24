@@ -5,22 +5,12 @@ import { useRef, useState, type ComponentRef } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   ScrollView,
   StyleSheet,
-  View,
 } from "react-native";
 import { Text } from "react-native-paper";
 import {
-  DatePickerModal,
-  pt,
-  registerTranslation,
-} from "react-native-paper-dates";
-import { SafeAreaView } from "react-native-safe-area-context";
-import {
   ACTIVITY_CATEGORIES,
-  calculatePlannedEndDate,
-  normalizeActivityName,
   type ActivityCategory,
   type PlanActivityInput,
 } from "../domain/activity";
@@ -31,25 +21,24 @@ import {
 } from "../domain/plotActivity";
 import type { LaunchActivityCommand } from "../repositories/plotActivityRepository";
 import { tokens } from "../theme/theme";
-import {
-  dateFromDisplay,
-  dateToDisplay,
-  formatDate,
-  localCalendarDay,
-  toDomainDate,
-} from "../utilities/activityDateInput";
+import { localCalendarDay } from "../utilities/activityDateInput";
+import { useLocalCalendarDay } from "../utilities/useLocalCalendarDay";
+import { DateField } from "./DateField";
 import { DiscardChangesModal } from "./DiscardChangesModal";
 import { FormButton, FormField } from "./FormControls";
+import { SelectField } from "./SelectField";
 
-registerTranslation("pt", pt);
-
-type Option = { value: string; label: string };
-type Field = "plot" | "name" | "date" | "duration";
+const categories = ACTIVITY_CATEGORIES.map((label) => ({
+  value: label,
+  label,
+}));
+type Field = "plot" | "category" | "date";
 type Errors = Partial<Record<Field, string>>;
 
 export type CalendarActivityMode = "plan" | "standalone" | "planned";
 export type CalendarActivityCommand =
   | { kind: "plan"; id: string; plotId: string; input: PlanActivityInput }
+  | { kind: "cancel"; activityId: string }
   | LaunchActivityCommand;
 
 type Props = {
@@ -62,57 +51,8 @@ type Props = {
   ) =>
     | { status: "saved"; date?: string }
     | { status: "error"; message: string; retrySameCommand?: boolean };
-  onSaved: (id: string, date?: string) => void;
+  onSaved: (id: string, date?: string, cancelled?: boolean) => void;
 };
-
-function SelectionModal({
-  title,
-  options,
-  value,
-  onSelect,
-  onDismiss,
-}: {
-  title: string;
-  options: Option[];
-  value?: string;
-  onSelect: (value: string) => void;
-  onDismiss: () => void;
-}) {
-  return (
-    <Modal transparent animationType="fade" onRequestClose={onDismiss}>
-      <SafeAreaView
-        edges={["top", "bottom", "left", "right"]}
-        style={styles.backdrop}
-      >
-        <View style={styles.modal} accessibilityViewIsModal>
-          <ScrollView contentContainerStyle={styles.content}>
-            <Text variant="titleLarge" accessibilityRole="header">
-              {title}
-            </Text>
-            {options.map((option) => (
-              <FormButton
-                key={option.value}
-                label={option.label}
-                variant={option.value === value ? "primary" : "secondary"}
-                accessibilityLabel={
-                  option.value === value
-                    ? `${option.label}, selecionado`
-                    : option.label
-                }
-                onPress={() => onSelect(option.value)}
-              />
-            ))}
-            <FormButton
-              label="Cancelar"
-              variant="secondary"
-              onPress={onDismiss}
-            />
-          </ScrollView>
-        </View>
-      </SafeAreaView>
-    </Modal>
-  );
-}
 
 export function CalendarActivityForm({
   mode,
@@ -124,30 +64,27 @@ export function CalendarActivityForm({
 }: Props) {
   const planning = mode === "plan";
   const headerHeight = useHeaderHeight();
-  const today = localCalendarDay(new Date());
-  const [initialDisplayDate] = useState(() => {
-    if (planning) return initialDate ? formatDate(initialDate) : "";
-    return formatDate(
-      mode === "standalone" && initialDate && initialDate <= today
+  const today = useLocalCalendarDay();
+  const [initialValue] = useState(() =>
+    planning
+      ? initialDate
+      : mode === "standalone" && initialDate && initialDate <= today
         ? initialDate
         : today,
-    );
-  });
-  const [date, setDate] = useState(initialDisplayDate);
+  );
+  const [date, setDate] = useState(initialValue);
   const [plotId, setPlotId] = useState(
     activity?.plotId ?? (plots.length === 1 ? plots[0].id : ""),
   );
-  const [name, setName] = useState("");
   const [category, setCategory] = useState<ActivityCategory>();
-  const [description, setDescription] = useState("");
-  const [duration, setDuration] = useState("");
   const [notes, setNotes] = useState("");
-  const [picker, setPicker] = useState<"plot" | "category" | "date">();
   const [errors, setErrors] = useState<Errors>({});
   const [feedback, setFeedback] = useState("");
   const [saving, setSaving] = useState(false);
-  const [retrying, setRetrying] = useState(false);
+  const [retryKind, setRetryKind] = useState<CalendarActivityCommand["kind"]>();
+  const retrying = retryKind !== undefined;
   const [leaving, setLeaving] = useState(false);
+  const [cancelVisible, setCancelVisible] = useState(false);
   const [discardVisible, setDiscardVisible] = useState(false);
   const pendingRemoval = useRef<(() => void) | null>(null);
   const pendingSave = useRef<CalendarActivityCommand | null>(null);
@@ -155,12 +92,9 @@ export function CalendarActivityForm({
   const saveLock = useRef(false);
   const locked = saving || retrying;
   const dirty = Boolean(
-    name ||
     category ||
-    description ||
-    duration ||
     notes ||
-    date !== initialDisplayDate ||
+    date?.slice(0, 10) !== initialValue?.slice(0, 10) ||
     (plots.length > 1 && !activity && plotId) ||
     retrying,
   );
@@ -189,74 +123,57 @@ export function CalendarActivityForm({
     scroll.current?.scrollTo({ y: 0, animated: true });
   }
 
-  function save() {
+  function save(cancel = false) {
     if (saveLock.current) return;
     let command = pendingSave.current;
+    if (!command && cancel && activity) {
+      command = { kind: "cancel", activityId: activity.id };
+    }
     if (!command) {
       const next: Errors = {};
-      let inputName = "";
-      let inputDate: string | undefined;
-      let durationDays: number | undefined;
       if (!plotName) next.plot = "Selecione o talhão.";
-      if (!activity) {
+      if (!activity && !category) next.category = "Selecione a categoria.";
+      if (!date) {
+        next.date = "Selecione a data.";
+      } else if (!planning) {
         try {
-          inputName = normalizeActivityName(name);
-        } catch {
-          next.name = "Informe o nome da atividade.";
-        }
-      }
-      try {
-        inputDate = toDomainDate(date);
-        if (!planning)
-          inputDate = validateExecutionDate(inputDate ?? "", today);
-      } catch (error) {
-        next.date =
-          error instanceof Error ? error.message : "Informe uma data válida.";
-      }
-      if (planning && duration.trim()) {
-        durationDays = Number(duration.trim());
-        if (
-          !/^\d+$/.test(duration.trim()) ||
-          !Number.isSafeInteger(durationDays) ||
-          durationDays <= 0
-        ) {
-          next.duration = "Informe uma duração em dias inteiros positivos.";
-        } else {
-          try {
-            calculatePlannedEndDate(inputDate, durationDays);
-          } catch {
-            next.duration =
-              "A data final calculada está fora do intervalo permitido.";
-          }
+          validateExecutionDate(date, localCalendarDay(new Date()));
+        } catch (error) {
+          next.date =
+            error instanceof Error ? error.message : "Informe uma data válida.";
         }
       }
       setErrors(next);
-      if (Object.keys(next).length) {
+      if (Object.keys(next).length || !date) {
         showError("Revise os campos indicados antes de salvar.");
         return;
       }
 
       const id = randomUUID();
-      if (planning) {
+      if (planning && category) {
         command = {
           kind: "plan",
           id,
           plotId,
-          input: {
-            name: inputName,
-            description,
-            category,
-            notes,
-            plannedStartDate: inputDate,
-            estimatedDurationDays: durationDays,
-            notify: false,
-          },
+          input: { category, notes, plannedDate: date },
         };
-      } else if (inputDate) {
-        const execution = { id, executionDate: inputDate, notes };
-        command = activity
-          ? { ...execution, kind: "planned", activityId: activity.id }
-          : { ...execution, kind: "standalone", plotId, name: inputName };
+      } else if (activity) {
+        command = {
+          kind: "planned",
+          id,
+          executionDate: date,
+          notes,
+          activityId: activity.id,
+        };
+      } else if (category) {
+        command = {
+          kind: "standalone",
+          id,
+          executionDate: date,
+          notes,
+          plotId,
+          category,
+        };
       }
     }
     if (!command) return;
@@ -266,7 +183,7 @@ export function CalendarActivityForm({
     if (result.status === "error") {
       // Se a confirmação se perdeu após gravar, repete o mesmo ID e os mesmos dados.
       pendingSave.current = result.retrySameCommand ? command : null;
-      setRetrying(Boolean(result.retrySameCommand));
+      setRetryKind(result.retrySameCommand ? command.kind : undefined);
       setSaving(false);
       saveLock.current = false;
       showError(result.message);
@@ -275,12 +192,8 @@ export function CalendarActivityForm({
     setLeaving(true);
     disablePrevention();
     Keyboard.dismiss();
-    onSaved(command.id, result.date);
-  }
-
-  function openPicker(target: typeof picker) {
-    Keyboard.dismiss();
-    setPicker(target);
+    if (command.kind === "cancel") onSaved(command.activityId, undefined, true);
+    else onSaved(command.id, result.date);
   }
 
   return (
@@ -303,6 +216,18 @@ export function CalendarActivityForm({
           pendingRemoval.current = null;
         }}
       />
+      <DiscardChangesModal
+        visible={cancelVisible}
+        title="Cancelar atividade?"
+        message="A atividade deixará de aparecer no calendário e no planejamento do talhão."
+        continueLabel="Manter atividade"
+        confirmLabel="Cancelar atividade"
+        onContinue={() => setCancelVisible(false)}
+        onDiscard={() => {
+          setCancelVisible(false);
+          save(true);
+        }}
+      />
       <KeyboardAvoidingView
         behavior="padding"
         keyboardVerticalOffset={headerHeight}
@@ -323,104 +248,59 @@ export function CalendarActivityForm({
             </Text>
           )}
           {activity ? (
-            <View style={styles.group}>
-              <Text variant="titleMedium" accessibilityRole="header">
-                {activity.name}
-              </Text>
-              <Text>Talhão: {plotName}</Text>
-            </View>
+            <>
+              <FormField
+                id="calendar-activity-plot"
+                label="Talhão"
+                value={plotName}
+                editable={false}
+              />
+              <FormField
+                id="calendar-activity-category"
+                label="Categoria"
+                value={activity.category}
+                editable={false}
+              />
+            </>
           ) : (
             <>
-              <View style={styles.group}>
-                <Text variant="labelLarge">Talhão</Text>
-                <FormButton
-                  label={plotName ?? "Selecionar talhão"}
-                  accessibilityLabel={
-                    plotName ? `Talhão: ${plotName}` : "Selecionar talhão"
-                  }
-                  variant="secondary"
-                  disabled={locked}
-                  onPress={() => openPicker("plot")}
-                />
-                {errors.plot && (
-                  <Text accessibilityRole="alert" style={styles.error}>
-                    {errors.plot}
-                  </Text>
-                )}
-              </View>
-              <FormField
-                id="calendar-activity-name"
-                label="Nome da atividade"
-                value={name}
-                onChangeText={(value) => {
-                  setName(value);
-                  updateField("name");
+              <SelectField
+                label="Talhão"
+                title="Selecionar talhão"
+                options={plotOptions}
+                value={plotId}
+                error={errors.plot}
+                disabled={locked}
+                onChange={(value) => {
+                  setPlotId(value);
+                  updateField("plot");
                 }}
-                error={errors.name}
-                editable={!locked}
+              />
+              <SelectField
+                label="Categoria"
+                title="Selecionar categoria"
+                options={categories}
+                value={category}
+                error={errors.category}
+                disabled={locked}
+                onChange={(value) => {
+                  setCategory(value);
+                  updateField("category");
+                }}
               />
             </>
           )}
-          {planning && (
-            <>
-              <View style={styles.group}>
-                <Text variant="labelLarge">Categoria (opcional)</Text>
-                <FormButton
-                  label={category ?? "Selecionar categoria"}
-                  accessibilityLabel={
-                    category ? `Categoria: ${category}` : "Selecionar categoria"
-                  }
-                  variant="secondary"
-                  disabled={locked}
-                  onPress={() => openPicker("category")}
-                />
-              </View>
-              <FormField
-                id="calendar-activity-description"
-                label="Descrição (opcional)"
-                value={description}
-                onChangeText={(value) => {
-                  setDescription(value);
-                  updateField();
-                }}
-                editable={!locked}
-              />
-            </>
-          )}
-          <View style={styles.group}>
-            <FormField
-              id="calendar-activity-date"
-              label={planning ? "Data inicial (opcional)" : "Data de execução"}
-              placeholder="DD/MM/AAAA"
-              value={date}
-              onChangeText={(value) => {
-                setDate(value);
-                updateField("date");
-              }}
-              error={errors.date}
-              editable={!locked}
-            />
-            <FormButton
-              label="Escolher data no calendário"
-              variant="secondary"
-              disabled={locked}
-              onPress={() => openPicker("date")}
-            />
-          </View>
-          {planning && (
-            <FormField
-              id="calendar-activity-duration"
-              label="Duração em dias (opcional)"
-              value={duration}
-              onChangeText={(value) => {
-                setDuration(value);
-                updateField("duration");
-              }}
-              keyboardType="number-pad"
-              error={errors.duration}
-              editable={!locked}
-            />
-          )}
+          <DateField
+            label={planning ? "Data" : "Data de execução"}
+            value={date}
+            error={errors.date}
+            disabled={locked}
+            maxDate={planning ? undefined : today}
+            onChange={(value) => {
+              setDate(value);
+              updateField("date");
+            }}
+          />
           <FormField
             id="calendar-activity-notes"
             label="Observações (opcional)"
@@ -431,70 +311,34 @@ export function CalendarActivityForm({
             }}
             editable={!locked}
           />
+          {activity && (
+            <FormButton
+              label="Cancelar atividade"
+              variant="remove"
+              disabled={locked}
+              onPress={() => {
+                Keyboard.dismiss();
+                setCancelVisible(true);
+              }}
+            />
+          )}
           <FormButton
             label={
               saving
                 ? "Salvando…"
                 : retrying
-                  ? "Tentar salvar novamente"
+                  ? retryKind === "cancel"
+                    ? "Tentar cancelar novamente"
+                    : "Tentar salvar novamente"
                   : planning
                     ? "Salvar planejamento"
                     : "Salvar lançamento"
             }
-            onPress={save}
+            onPress={() => save()}
             loading={saving}
           />
         </ScrollView>
       </KeyboardAvoidingView>
-      {picker === "plot" && (
-        <SelectionModal
-          title="Selecionar talhão"
-          options={plotOptions}
-          value={plotId}
-          onSelect={(value) => {
-            setPlotId(value);
-            updateField("plot");
-            setPicker(undefined);
-          }}
-          onDismiss={() => setPicker(undefined)}
-        />
-      )}
-      {picker === "category" && (
-        <SelectionModal
-          title="Selecionar categoria"
-          options={[
-            { value: "", label: "Sem categoria" },
-            ...ACTIVITY_CATEGORIES.map((label) => ({ value: label, label })),
-          ]}
-          value={category ?? ""}
-          onSelect={(value) => {
-            setCategory(ACTIVITY_CATEGORIES.find((item) => item === value));
-            updateField();
-            setPicker(undefined);
-          }}
-          onDismiss={() => setPicker(undefined)}
-        />
-      )}
-      {picker === "date" && (
-        <DatePickerModal
-          locale="pt"
-          mode="single"
-          visible
-          date={dateFromDisplay(date)}
-          allowEditing={false}
-          startYear={100}
-          endYear={planning ? 9999 : Number(today.slice(0, 4))}
-          validRange={planning ? undefined : { endDate: new Date() }}
-          onDismiss={() => setPicker(undefined)}
-          onConfirm={({ date: chosen }) => {
-            if (chosen) {
-              setDate(dateToDisplay(chosen));
-              updateField("date");
-            }
-            setPicker(undefined);
-          }}
-        />
-      )}
     </>
   );
 }
@@ -502,20 +346,5 @@ export function CalendarActivityForm({
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: tokens.space.md, gap: tokens.space.md },
-  group: { gap: tokens.space.sm },
   error: { color: tokens.color.error },
-  backdrop: {
-    flex: 1,
-    justifyContent: "center",
-    padding: tokens.space.md,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-  },
-  modal: {
-    width: "100%",
-    maxWidth: tokens.size.formWidth,
-    maxHeight: "85%",
-    alignSelf: "center",
-    backgroundColor: tokens.color.surface,
-    borderRadius: tokens.radius.card,
-  },
 });

@@ -14,7 +14,7 @@ import {
 } from "../components/CalendarActivityForm";
 import { FormButton } from "../components/FormControls";
 import { useProfile } from "../context/ProfileContext";
-import { validatePlannedStartDate } from "../domain/activity";
+import { validateCalendarDate } from "../domain/activity";
 import type { Plot } from "../domain/plot";
 import type { PlotActivity } from "../domain/plotActivity";
 import {
@@ -31,7 +31,7 @@ type LoadState =
 
 function getInitialDate(value?: string): string | undefined {
   try {
-    return validatePlannedStartDate(value)?.slice(0, 10);
+    return validateCalendarDate(value)?.slice(0, 10);
   } catch {
     return undefined;
   }
@@ -73,11 +73,14 @@ export default function ActivityFormScreen() {
           key,
           message: "A atividade não está disponível neste perfil.",
         });
-      } else if (activity?.status === "completed") {
+      } else if (activity && activity.status !== "open") {
         setData({
           status: "unavailable",
           key,
-          message: "Esta atividade já foi concluída.",
+          message:
+            activity.status === "cancelled"
+              ? "Esta atividade foi cancelada."
+              : "Esta atividade já foi concluída.",
         });
       } else if (!plots.length) {
         setData({
@@ -104,7 +107,11 @@ export default function ActivityFormScreen() {
     try {
       if (command.kind === "plan") {
         const activity = plotActivityRepository.createPlanned(email, command);
-        return { status: "saved" as const, date: activity.plannedStartDate };
+        return { status: "saved" as const, date: activity.plannedDate };
+      }
+      if (command.kind === "cancel") {
+        plotActivityRepository.cancel(email, command.activityId);
+        return { status: "saved" as const };
       }
       const launch = plotActivityRepository.launch(email, command);
       return {
@@ -144,10 +151,14 @@ export default function ActivityFormScreen() {
           plots={data.plots}
           activity={data.activity}
           onSave={save}
-          onSaved={(savedId, savedDate) => {
+          onSaved={(savedId, savedDate, cancelled) => {
             router.dismissTo({
               pathname: "/calendar",
-              params: savedDate ? { savedDate, savedId } : undefined,
+              params: {
+                savedDate,
+                savedId,
+                feedback: cancelled ? "Atividade cancelada." : undefined,
+              },
             });
           }}
         />

@@ -1,14 +1,9 @@
-import {
-  calculatePlannedEndDate,
-  validatePlannedStartDate,
-  type PlanActivityInput,
-} from "./activity";
+import { validateCalendarDate, type PlanActivity } from "./activity";
 
-export type PlotActivity = PlanActivityInput &
+export type PlotActivity = PlanActivity &
   Readonly<{
-    id: string;
     plotId: string;
-    status: "open" | "completed";
+    status: "open" | "completed" | "cancelled";
     origin?: Readonly<{
       planId: string;
       planActivityId: string;
@@ -21,6 +16,7 @@ export type ActivityLaunch = Readonly<{
   activityId: string;
   kind: "planned" | "standalone";
   executionDate: string;
+  createdAt?: string;
   notes?: string;
 }>;
 
@@ -33,7 +29,7 @@ export function validateExecutionDate(
   value: string,
   localDay?: string,
 ): string {
-  const date = validatePlannedStartDate(value);
+  const date = validateCalendarDate(value);
   if (!date) throw new Error("Informe a data de execução.");
   if (localDay && date.slice(0, 10) > localDay) {
     throw new Error("A data de execução deve ser hoje ou anterior.");
@@ -41,15 +37,13 @@ export function validateExecutionDate(
   return date;
 }
 
-// Compara dias de calendário. A data final no dia de hoje ainda está no prazo.
+// A situação de atraso muda só na virada do dia local.
 export function getPlotActivityStatus(
   activity: PlotActivity,
   localDay: string,
-): "Em aberto" | "Atrasada" | "Concluída" {
+): "Em aberto" | "Atrasada" | "Concluída" | "Cancelada" {
   if (activity.status === "completed") return "Concluída";
-  const end = calculatePlannedEndDate(
-    activity.plannedStartDate,
-    activity.estimatedDurationDays,
-  );
-  return end !== undefined && end < localDay ? "Atrasada" : "Em aberto";
+  if (activity.status === "cancelled") return "Cancelada";
+  const day = activity.plannedDate?.slice(0, 10);
+  return day && day < localDay ? "Atrasada" : "Em aberto";
 }

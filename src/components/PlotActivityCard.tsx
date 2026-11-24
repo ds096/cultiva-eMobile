@@ -1,7 +1,6 @@
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { StyleSheet, View } from "react-native";
 import { Text, TouchableRipple } from "react-native-paper";
-import { calculatePlannedEndDate } from "../domain/activity";
 import {
   getPlotActivityStatus,
   type CalendarActivity,
@@ -12,6 +11,7 @@ import { formatDate } from "../utilities/activityDateInput";
 const indicators = {
   "Em aberto": { icon: "calendar-outline", color: tokens.color.textSecondary },
   Atrasada: { icon: "clock-outline", color: tokens.color.warning },
+  Cancelada: { icon: "cancel", color: tokens.color.textSecondary },
   Concluída: { icon: "check-circle-outline", color: tokens.color.success },
 } as const;
 
@@ -26,14 +26,19 @@ export function PlotActivityCard({
   plotName?: string;
   onPress?: () => void;
 }) {
-  const start = activity.plannedStartDate;
-  const end = calculatePlannedEndDate(start, activity.estimatedDurationDays);
   const status = getPlotActivityStatus(activity, localDay);
   const { icon, color } = indicators[status];
+  const notes = activity.notes ?? activity.description;
+  let dateLabel = "Sem data prevista";
+  if (activity.standaloneExecutionDate) {
+    dateLabel = `Realizada em ${formatDate(activity.standaloneExecutionDate)}`;
+  } else if (activity.plannedDate) {
+    dateLabel = `Data prevista: ${formatDate(activity.plannedDate)}`;
+  }
 
   const content = (
     <View style={styles.card}>
-      <Text variant="titleMedium">{activity.name}</Text>
+      <Text variant="titleMedium">{activity.category}</Text>
       {plotName && <Text>Talhão: {plotName}</Text>}
       <View style={styles.status}>
         <MaterialDesignIcons
@@ -44,25 +49,22 @@ export function PlotActivityCard({
         />
         <Text style={[styles.statusText, { color }]}>{status}</Text>
       </View>
-      {activity.standaloneExecutionDate ? (
-        <Text>Realizada em {formatDate(activity.standaloneExecutionDate)}</Text>
-      ) : start ? (
-        <Text>
-          {end
-            ? `Período previsto de ${formatDate(start)} a ${formatDate(end)}`
-            : `Início previsto em ${formatDate(start)}`}
-        </Text>
-      ) : (
-        <Text>Sem data inicial prevista</Text>
-      )}
-      {activity.description && <Text>{activity.description}</Text>}
+      <Text>{dateLabel}</Text>
+      {notes && <Text>{notes}</Text>}
       {onPress && <Text style={styles.action}>Lançar execução</Text>}
     </View>
   );
   return onPress ? (
     <TouchableRipple
       accessibilityRole="button"
-      accessibilityLabel={[activity.name, plotName, status, "Lançar execução"]
+      accessibilityLabel={[
+        activity.category,
+        plotName,
+        status,
+        dateLabel,
+        notes,
+        "Lançar execução",
+      ]
         .filter(Boolean)
         .join(", ")}
       onPress={onPress}

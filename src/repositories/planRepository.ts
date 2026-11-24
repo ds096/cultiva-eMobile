@@ -1,6 +1,9 @@
 import * as Crypto from "expo-crypto";
 import { createMMKV } from "react-native-mmkv";
-import { normalizePlanActivityInput } from "../domain/activity";
+import {
+  normalizePlanActivityInput,
+  readStoredActivity,
+} from "../domain/activity";
 import type { PlanActivity, PlanActivityInput } from "../domain/activity";
 import { normalizePlanInput } from "../domain/plan";
 import type { Plan, PlanInput } from "../domain/plan";
@@ -27,7 +30,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // Valida toda a lista antes de permitir qualquer alteração no documento.
-function readPlan(value: unknown, profileEmail: string): Plan {
+function readPlan(value: unknown, profileEmail: string, legacy: boolean): Plan {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
@@ -59,7 +62,7 @@ function readPlan(value: unknown, profileEmail: string): Plan {
       }
       return {
         id: activity.id,
-        ...normalizePlanActivityInput(activity as unknown as PlanActivityInput),
+        ...readStoredActivity(activity, legacy),
       };
     },
   );
@@ -82,7 +85,7 @@ function readPlan(value: unknown, profileEmail: string): Plan {
 function save(profileEmail: string, plans: Plan[]): void {
   getStorage().set(
     profileKey(profileEmail),
-    JSON.stringify({ schemaVersion: 2, plans }),
+    JSON.stringify({ schemaVersion: 3, plans }),
   );
 }
 
@@ -117,12 +120,16 @@ export const planRepository = {
       throw new Error("JSON dos planos inválido.");
     }
     if (!isRecord(document)) throw new Error("Documento de planos inválido.");
-    if (document.schemaVersion !== 1 && document.schemaVersion !== 2)
+    if (
+      document.schemaVersion !== 1 &&
+      document.schemaVersion !== 2 &&
+      document.schemaVersion !== 3
+    )
       throw new Error("Versão do documento não suportada.");
     if (!Array.isArray(document.plans))
       throw new Error("Lista de planos inválida.");
     const plans = document.plans.map((value: unknown) =>
-      readPlan(value, email),
+      readPlan(value, email, document.schemaVersion !== 3),
     );
     // IDs duplicados tornariam edição e exclusão ambíguas.
     if (new Set(plans.map((plan) => plan.id)).size !== plans.length) {
@@ -241,9 +248,9 @@ export const planRepository = {
     const index = plans.findIndex((plan) => plan.id === planId);
     if (index === -1) throw new Error("Plano não encontrado.");
     const activities = plans[index].activities;
-    if (!activities.some((activity) => activity.id === activityId))
-      throw new Error("Atividade não encontrada.");
-    const updated: PlanActivity = { id: activityId, ...normalized };
+    const previous = activities.find((activity) => activity.id === activityId);
+    if (!previous) throw new Error("Atividade não encontrada.");
+    const updated: PlanActivity = { ...previous, ...normalized };
     plans[index] = {
       ...plans[index],
       activities: activities.map((activity) =>

@@ -6,6 +6,15 @@ Não fazer perguntas de fixação ou revisão ao responsável. Manter as explica
 
 No início de cada módulo, antes de implementar suas atividades, identificar e apresentar em conjunto todas as perguntas de validação e decisões de requisitos já identificadas para aquele módulo. Consultar o contexto, o código e as decisões já aprovadas para evitar perguntas repetidas. Aguardar as respostas necessárias, consolidar as decisões e registrar as pendências antes de iniciar a implementação. Em módulos já iniciados, reunir as perguntas ainda pendentes antes de continuar. Se uma nova dúvida surgir durante o trabalho, apresentá-la quando identificada, sem presumir uma decisão do responsável. As perguntas de revisão registradas abaixo são material histórico e não devem ser feitas.
 
+### Atividades, datas e calendário — 24/11/2026
+
+- Regra vigente para os módulos 6, 7, 9 e 11. O modelo exige categoria; data e observações são opcionais. A cópia importada ou criada diretamente no talhão exige data. Os registros antigos conservam o dia inicial e seus campos legados.
+- Exemplo de verificação. Cadastre um plano com duas atividades e importe para um talhão. Ajuste as datas para 25 e 26/11/2026 com o seletor. Confira a confirmação e a abertura do calendário no dia 25. No dia selecionado, as pendências desse dia aparecem primeiro.
+- Conclua uma atividade e cancele a outra pelo formulário de lançamento. A concluída permanece no fim da lista mensal. A cancelada sai do calendário e de Ver planejamento. Quando só restarem atividades concluídas no dia, o marcador desaparece.
+- Para conferir vencimento, use dias locais consecutivos nos testes. Uma atividade com data 25/11 fica em aberto até o fim desse dia e aparece atrasada em 26/11.
+- Em emulador Android, foram conferidos os dois caminhos de importação, lançamento planejado e avulso, cancelamento e atraso ao navegar entre meses. Os dias 25 e 26 ficaram legíveis na grade e com fonte a 150%. Os controles e o aviso de importação ficaram acima da barra de três botões. O foco do TalkBack foi conferido visualmente.
+- Os registros datados a seguir documentam as decisões e verificações da época.
+
 ### Decisões do módulo 6.1 — 12/11/2026
 
 - Atividade em andamento: decisões consolidadas para planos e atividades-modelo; a conclusão do módulo ainda não foi confirmada.

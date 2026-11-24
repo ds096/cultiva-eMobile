@@ -1,6 +1,6 @@
 # cultiva-e — contexto do produto
 
-Revisado em 12/11/2026. Este arquivo registra decisões de produto e pendências; consulte o código e o [guia de aprendizagem](GUIA.md) para verificar implementação e progresso.
+Revisado em 24/11/2026. Este arquivo registra decisões de produto e pendências; consulte o código e o [guia de aprendizagem](GUIA.md) para verificar implementação e progresso.
 
 Este documento reúne decisões do responsável pelo produto. Requisito aprovado não significa funcionalidade implementada. Consulte o [acordo de trabalho](AGENTS.md), a [trilha de aprendizagem](GUIA.md) e o [guia visual](GUIA-VISUAL.md).
 
@@ -67,7 +67,7 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 
 ### Talhões e acesso
 
-- Ao selecionar ou restaurar o perfil local, abrir Calendário se houver talhões cadastrados; caso contrário, abrir Talhões. Após salvar o primeiro talhão, abrir Planos de manejo com confirmação de salvamento; nos demais cadastros, retornar a Talhões sem mensagem de sucesso, pois o novo talhão na lista confirma o cadastro.
+- Ao selecionar ou restaurar o perfil local, abrir Calendário se houver talhões cadastrados; caso contrário, abrir Talhões. Após salvar o primeiro talhão, abrir Planos de manejo. Nos demais cadastros, retornar a Talhões. O cadastro exibe somente avisos de erro.
 - Permitir cadastrar, consultar e editar talhões.
 - Cada produtor acessa apenas os próprios registros, fotos e revisões na versão autenticada. Separação local por e-mail não equivale a uma barreira de segurança.
 - Talhão: nome, área em hectares e ao menos uma cultura com quantidade são obrigatórios; ano de plantio e localização são opcionais. A área aceita decimais com vírgula ou ponto na interface, deve ser finita e positiva e não tem limite fixo de casas decimais nem arredondamento automático.
@@ -84,16 +84,14 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 ### Planos e atividades
 
 - Planos são criados pelo produtor; não existem planos padrão fornecidos pelo sistema.
-- Atividades-modelo ficam dentro do plano, que pode estar vazio; planos não mantêm histórico de revisões. Nome é obrigatório; descrição, categoria, data inicial, duração e observações são opcionais. O contrato atual também exige o indicador booleano `notify`; as regras de lembretes permanecem pendentes.
-- Data inicial opcional em UTC à meia-noite, como `2026-11-10T00:00:00.000Z`; duração opcional em dias inteiros positivos. Dados locais antigos em `YYYY-MM-DD` são migrados preservando o dia. Com ambos, a data final é a inicial somada à duração: 10/11/2026 + 3 dias = 13/11/2026. A data calculada deve caber entre os anos 0001 e 9999.
-- Há somente as oito categorias predefinidas em `activity.ts`. Prioridade está fora do escopo por enquanto.
-- O cadastro previsto reúne plano e atividades em uma tela e salva o conjunto de uma vez; `PlanInput` contém apenas nome e descrição. A interface ainda precisa ser implementada.
-- Excluir uma atividade-modelo remove-a definitivamente do plano após confirmação, sem afetar cópias já importadas. As cópias independentes serão tratadas no módulo 7.
-- Um plano pode ser usado em vários talhões. A importação cria cópias independentes das atividades; alterações posteriores no plano não modificam cópias existentes.
-- Preservar referência de origem quando útil, sem substituir a cópia por referência mutável.
-- Permitir criar atividades diretamente no talhão, editar e excluir atividades planejadas, inclusive importadas.
-- Situações de negócio: **Em aberto** e **Concluída**. Apresentar **Atrasada** quando a data final prevista passou e a atividade não está concluída. Não criar situação “Iniciada”.
-- A data final prevista não pode anteceder a inicial.
+- O plano pode estar vazio, tem nome e descrição opcional e não mantém revisões. A lista mostra o plano mais recente primeiro. O cadastro reúne plano e atividades em uma tela com uma gravação.
+- Cada atividade usa uma das oito categorias de `activity.ts`, observações opcionais e uma data única `plannedDate`. A data é opcional no modelo e obrigatória ao planejar ou importar no talhão. A representação local codifica o dia em meia-noite UTC, como `2026-11-25T00:00:00.000Z`. Prioridade continua fora do escopo.
+- Excluir um modelo após confirmação não altera cópias já importadas. Um plano pode ser usado em vários talhões. Cada importação tem um destino e registra a origem da cópia.
+- Na importação, o campo preenchido pela origem aparece primeiro. Os dois selects permitem edição. Confirmar exige uma data para cada atividade selecionada. Após a gravação, o Calendário abre no primeiro dia importado e mostra a quantidade e o talhão.
+- A edição e a exclusão de atividades planejadas, inclusive importadas, seguem previstas.
+- Uma atividade pendente fica em aberto durante o dia previsto e aparece como atrasada a partir do dia local seguinte. Um lançamento a conclui. Cancelar após confirmação preserva a atividade, impede lançamento e a remove das listas de planejamento e do calendário.
+- O seletor compartilhado abre ao tocar no campo e permite navegar por mês e ano. Em espaços estreitos ou com fonte ampliada, os dias do mês aparecem em uma lista visual.
+- Os documentos locais de planos e atividades usam a versão 3 nas mesmas chaves por perfil. A leitura dos formatos anteriores usa a data inicial como data única, preserva os campos antigos e usa a categoria Outros se não houver categoria registrada.
 - Datas planejadas e de execução são datas de calendário; instantes de auditoria e sincronização são conceitos separados para evitar mudança de dia por fuso horário.
 - A regra para excluir atividade que possui lançamento está pendente. Não apagar lançamento ou histórico em cascata.
 - Repetir tecnicamente uma importação não pode duplicar atividades. Nova importação intencional deve ser distinguida de reenvio.
@@ -101,7 +99,7 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 ### Lançamentos
 
 - Uma atividade admite somente um lançamento, inclusive com duplo toque, reenvios ou requisições simultâneas do mesmo celular. Registrar a execução conclui a atividade.
-- Campos previstos: data de execução, observações, insumos usados, quantidade de cada insumo, valor total da mão de obra, outros custos, custo total e fotos.
+- No fluxo local, data de execução até hoje e observações opcionais. Talhão e categoria são somente leitura ao lançar uma atividade planejada e selecionáveis no lançamento avulso. Insumos, quantidades, custos e fotos são previstos para etapas posteriores.
 - Nem todo lançamento utiliza insumos, fotos ou gastos. Não tornar todos os campos obrigatórios sem regra definida.
 - O formulário pode ser ajustado antes de salvar. Eventual rascunho não é lançamento salvo e não está automaticamente incluído no escopo.
 - Após salvamento local, o lançamento é imutável, mesmo antes da sincronização. Não criar tela, ação, caso de uso ou endpoint para editar seus dados de negócio.
@@ -123,7 +121,8 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 ### Calendário e lembretes
 
 - Ambos fazem parte da versão planejada. Construir consulta do planejamento no calendário e notificações locais na etapa local.
-- Definir antes da implementação quais datas aparecem, filtros, ações, horários, antecedência, repetição, cancelamento e reagendamento.
+- O calendário mostra as pendências do dia selecionado primeiro, as demais pendências do mês e os atrasos de outros meses. As concluídas do mês ficam no fim. O marcador de uma data indica a presença de pendência.
+- Horários, antecedência, repetição e reagendamento de lembretes permanecem a definir.
 - Tratar ausência ou revogação de permissão e falhas de agendamento sem impedir salvar os registros. O comportamento específico será acordado no módulo.
 - Não concluir, alterar ou excluir atividades apenas porque um lembrete foi exibido.
 

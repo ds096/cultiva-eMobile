@@ -11,7 +11,7 @@ import type { PlotActivity } from "../../domain/plotActivity";
 import { plotActivityRepository } from "../../repositories/plotActivityRepository";
 import { plotRepository } from "../../repositories/plotRepository";
 import { tokens } from "../../theme/theme";
-import { localCalendarDay } from "../../utilities/activityDateInput";
+import { useLocalCalendarDay } from "../../utilities/useLocalCalendarDay";
 
 type LoadState =
   | { status: "loading" | "error" | "missing" }
@@ -38,7 +38,9 @@ export default function PlotPlanningScreen() {
               email,
               id,
               name: getCurrentRevision(plot).data.name,
-              activities: plotActivityRepository.list(email, id),
+              activities: plotActivityRepository
+                .list(email, id)
+                .filter(({ status }) => status === "open"),
             }
           : { status: "missing" },
       );
@@ -49,7 +51,7 @@ export default function PlotPlanningScreen() {
 
   // Ao voltar do formulário, recarrega as cópias e recalcula a situação exibida.
   useFocusEffect(load);
-  const localDay = localCalendarDay(new Date());
+  const localDay = useLocalCalendarDay();
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
@@ -75,7 +77,7 @@ export default function PlotPlanningScreen() {
             </View>
           }
           ListEmptyComponent={
-            <Text>Este talhão ainda não tem atividades planejadas.</Text>
+            <Text>Este talhão não tem atividades pendentes.</Text>
           }
           renderItem={({ item }) => (
             <PlotActivityCard activity={item} localDay={localDay} />
