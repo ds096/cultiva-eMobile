@@ -1,4 +1,4 @@
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { ActivityIndicator, Text } from "react-native-paper";
@@ -7,7 +7,7 @@ import { FormButton } from "../../components/FormControls";
 import { PlotActivityCard } from "../../components/PlotActivityCard";
 import { useProfile } from "../../context/ProfileContext";
 import { getCurrentRevision } from "../../domain/plot";
-import type { PlotActivity } from "../../domain/plotActivity";
+import { orderPlotActivities, type PlotActivity } from "../../domain/plotActivity";
 import { plotActivityRepository } from "../../repositories/plotActivityRepository";
 import { plotRepository } from "../../repositories/plotRepository";
 import { tokens } from "../../theme/theme";
@@ -38,9 +38,9 @@ export default function PlotPlanningScreen() {
               email,
               id,
               name: getCurrentRevision(plot).data.name,
-              activities: plotActivityRepository
-                .list(email, id)
-                .filter(({ status }) => status === "open"),
+              activities: orderPlotActivities(
+                plotActivityRepository.list(email, id).filter(({ status }) => status === "open"),
+              ),
             }
           : { status: "missing" },
       );
@@ -55,6 +55,7 @@ export default function PlotPlanningScreen() {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
+      <Stack.Screen options={{ title: data.status === "ready" && data.email === email && data.id === id ? data.name : "Planejamento do talhão" }} />
       {data.status === "ready" && data.email === email && data.id === id ? (
         <FlatList
           data={data.activities}
@@ -62,9 +63,6 @@ export default function PlotPlanningScreen() {
           contentContainerStyle={styles.content}
           ListHeaderComponent={
             <View style={styles.header}>
-              <Text variant="headlineSmall" accessibilityRole="header">
-                {data.name}
-              </Text>
               <FormButton
                 label="Importar atividades"
                 onPress={() =>
@@ -80,7 +78,12 @@ export default function PlotPlanningScreen() {
             <Text>Este talhão não tem atividades pendentes.</Text>
           }
           renderItem={({ item }) => (
-            <PlotActivityCard activity={item} localDay={localDay} />
+            <PlotActivityCard
+              activity={item}
+              localDay={localDay}
+              statusOnRight
+              onPress={() => router.push({ pathname: "/activityForm", params: { mode: "planned", activityId: item.id } })}
+            />
           )}
         />
       ) : (

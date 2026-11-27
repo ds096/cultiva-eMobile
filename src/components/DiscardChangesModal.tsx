@@ -1,7 +1,7 @@
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { FormButton } from "./FormControls";
+import { CardActions, FormButton } from "./FormControls";
 import { tokens } from "../theme/theme";
 
 type Props = {
@@ -20,7 +20,7 @@ export function DiscardChangesModal({
   title = "Descartar alterações?",
   continueLabel = "Continuar editando",
   confirmLabel = "Descartar",
-  message,
+  message = "Existem informações não salvas. Deseja descartá-las?",
   onContinue,
   onDiscard,
 }: Props) {
@@ -44,12 +44,14 @@ export function DiscardChangesModal({
               {title}
             </Text>
             {message && <Text variant="bodyLarge">{message}</Text>}
-            <FormButton label={continueLabel} onPress={onContinue} />
-            <FormButton
-              label={confirmLabel}
-              variant="remove"
-              onPress={onDiscard}
-            />
+            <CardActions>
+              <FormButton
+                label={confirmLabel}
+                variant="remove"
+                onPress={onDiscard}
+              />
+              <FormButton label={continueLabel} onPress={onContinue} />
+            </CardActions>
           </ScrollView>
         </View>
       </SafeAreaView>

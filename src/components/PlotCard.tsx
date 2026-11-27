@@ -28,10 +28,10 @@ export function PlotCard({ plot, onPressDetails, onPressPlanning }: PlotCardProp
       ))}
       <CardActions>
         <FormButton
-          label="Ver detalhes"
+          label="Histórico do talhão"
           variant="secondary"
           onPress={() => onPressDetails(plot.id)}
-          accessibilityLabel={`Ver detalhes do talhão ${currentData.name}`}
+          accessibilityLabel={`Histórico do talhão ${currentData.name}`}
         />
         <FormButton
           label="Ver planejamento"

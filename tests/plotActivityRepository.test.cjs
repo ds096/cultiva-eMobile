@@ -269,7 +269,7 @@ test("lê a versão 1 sem regravar e mantém a origem e os recibos na próxima e
   assert.equal(planned.origin, undefined);
   assert.equal(planned.plannedDate, "2026-11-25T00:00:00.000Z");
   const updated = storedActivities(email);
-  assert.equal(updated.schemaVersion, 4);
+  assert.equal(updated.schemaVersion, 5);
   assert.equal(updated.activities[0].plannedDate, "2026-11-20T00:00:00.000Z");
   assert.equal(updated.activities[0].estimatedDurationDays, 3);
   assert.equal(updated.activities[0].name, "Título legado");
@@ -443,7 +443,7 @@ test("cancelar preserva a atividade, não cria lançamento e admite repetição"
   repo.cancel(email, activity.id);
   repo.cancel(email, activity.id);
   assert.equal(activityWrites(), before + 1);
-  assert.deepEqual(repo.listByProfile(email)[0], { ...activity, status: "cancelled" });
+  assert.deepEqual(repo.listByProfile(email)[0], { ...activity, status: "cancelled", cancelledDate: `${localCalendarDay(new Date())}T00:00:00.000Z` });
   assert.deepEqual(storedActivities(email).launches, []);
   assert.equal(repo.listForCalendar(email).some(({ id }) => id === activity.id), false);
   assert.throws(() => repo.launch(email, {
@@ -539,4 +539,43 @@ test("lançamento soma insumos, rejeita duplicatas e preserva dados antigos", ()
   assert.equal(repo.listByProfile(email).length, 2);
   assert.equal(repo.launch(email, { ...base, id: "multiplos" }).costs, undefined);
   assert.equal(storedActivities(email).schemaVersion, 3);
+});
+
+test("edição conjunta do plano não altera atividades já importadas", () => {
+  const email = "edicaoconjunta@example.com";
+  const { plot, plan, command } = setup(email);
+  repo.importFromPlan(email, command);
+  const copies = repo.list(email, plot.id);
+  planRepository.updateWithActivities(email, plan.id, { name: "Manejo atualizado" }, [
+    { id: plan.activities[0].id, category: "Outros", notes: "Alterada" },
+    { category: "Irrigação" },
+  ]);
+  assert.deepEqual(repo.list(email, plot.id), copies);
+});
+
+
+test("histórico preserva cancelamentos antigos e valida datas antes de gravar", () => {
+  const email = "historico-legado@example.com";
+  const { plot, command } = setup(email);
+  repo.importFromPlan(email, command);
+  const doc = storedActivities(email);
+  doc.schemaVersion = 4;
+  doc.activities[0].status = "cancelled";
+  const store = stores.get(activityStore);
+  const key = `plot-activities:${encodeURIComponent(email)}`;
+  store.set(key, JSON.stringify(doc));
+  const history = repo.listHistory(email, plot.id);
+  assert.equal(history.length, 1);
+  assert.equal(history[0].activity.cancelledDate, undefined);
+  assert.equal(storedActivities(email).schemaVersion, 4);
+  assert.deepEqual(repo.listHistory("outro@example.com", plot.id), []);
+  repo.cancel(email, doc.activities[1].id);
+  assert.equal(storedActivities(email).schemaVersion, 5);
+  assert.equal(repo.listHistory(email, plot.id)[0].activity.cancelledDate, undefined);
+  const saved = storedActivities(email);
+  saved.activities[0].cancelledDate = "2026-02-30T00:00:00.000Z";
+  const invalid = JSON.stringify(saved);
+  store.set(key, invalid);
+  assert.throws(() => repo.listHistory(email, plot.id));
+  assert.equal(store.get(key), invalid);
 });

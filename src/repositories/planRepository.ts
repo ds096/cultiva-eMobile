@@ -206,6 +206,53 @@ export const planRepository = {
     return plan;
   },
 
+  // Salva o plano e todas as atividades em uma única escrita, após validar o conjunto.
+  updateWithActivities(
+    profileEmail: string,
+    id: string,
+    input: PlanInput,
+    activities: readonly (PlanActivityInput & { id?: string })[],
+  ): Plan {
+    const email = normalizeEmail(profileEmail);
+    const normalized = normalizePlanInput(input);
+    if (!Array.isArray(activities))
+      throw new Error("Lista de atividades inválida.");
+    const plans = planRepository.list(email);
+    const index = plans.findIndex((plan) => plan.id === id);
+    if (index === -1) throw new Error("Plano não encontrado.");
+    assertUnique(plans, normalized, id);
+    const original = plans[index];
+    const knownIds = new Set(
+      plans.flatMap((plan) => plan.activities.map((item) => item.id)),
+    );
+    const usedIds = new Set<string>();
+    const updatedActivities = activities.map((item) => {
+      const fields = normalizePlanActivityInput(item);
+      if (item.id !== undefined) {
+        const previous = original.activities.find(
+          (activity) => activity.id === item.id,
+        );
+        if (!previous || usedIds.has(item.id))
+          throw new Error("Atividade inválida ou duplicada.");
+        usedIds.add(item.id);
+        return { ...previous, ...fields, notify: fields.notify };
+      }
+      const newId = Crypto.randomUUID();
+      if (knownIds.has(newId) || usedIds.has(newId))
+        throw new Error("ID de atividade duplicado.");
+      usedIds.add(newId);
+      return { id: newId, ...fields };
+    });
+    const plan: Plan = {
+      ...original,
+      ...normalized,
+      activities: updatedActivities,
+    };
+    plans[index] = plan;
+    save(email, plans);
+    return plan;
+  },
+
   // Valida a entrada, associa um novo ID e salva a lista atualizada do perfil.
   addActivity(
     profileEmail: string,

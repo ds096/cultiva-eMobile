@@ -46,11 +46,11 @@ function Navigation() {
         <Stack.Screen name="(drawer)" options={{ headerShown: false }} />
         <Stack.Screen
           name="plot/[id]"
-          options={{ title: "Detalhes do talhão" }}
+          options={{ title: "Histórico do talhão" }}
         />
         <Stack.Screen
           name="plan/[id]"
-          options={{ title: "Detalhes do plano" }}
+          options={{ title: "Editar plano" }}
         />
         <Stack.Screen
           name="plotPlanning/[id]"

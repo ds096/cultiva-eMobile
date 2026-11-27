@@ -6,7 +6,9 @@ const fs = require("node:fs");
 const ts = require("typescript");
 let states, cursor, effects, saved;
 const component = (name) => Object.assign(() => null, { displayName: name });
-const FormField = component("FormField"),
+const DiscardChangesModal = component("DiscardChangesModal"),
+  CardActions = component("CardActions"),
+  FormField = component("FormField"),
   FormButton = component("FormButton"),
   SelectField = component("SelectField"),
   FieldTrigger = component("FieldTrigger"),
@@ -70,12 +72,12 @@ Module._load = function (request, ...args) {
     return { supplyRepository: { list: () => supplies } };
   if (request.endsWith("/utilities/useLocalCalendarDay"))
     return { useLocalCalendarDay: () => "2026-01-01" };
-  if (request === "./FormControls") return { FormField, FormButton };
+  if (request === "./FormControls") return { CardActions, FormField, FormButton };
   if (request === "./SelectField")
     return { SelectField, FieldTrigger, FieldModal };
   if (request === "./DateField") return { DateField: component("DateField") };
   if (request === "./DiscardChangesModal")
-    return { DiscardChangesModal: component("DiscardChangesModal") };
+    return { DiscardChangesModal };
   if (request.endsWith("/theme/theme"))
     return { tokens: { color: {}, space: {}, radius: {}, size: {} } };
   return original.call(this, request, ...args);
@@ -123,7 +125,7 @@ function render() {
   cursor = 0;
   return CalendarActivityForm(props);
 }
-test("modal confirma vários insumos e quantidade vazia vale zero", async () => {
+test("modal seleciona e remove insumos preservando quantidades", async () => {
   states = [];
   cursor = 0;
   effects = [];
@@ -198,13 +200,21 @@ test("modal confirma vários insumos e quantidade vazia vale zero", async () => 
       .props.value,
     "2",
   );
+  assert.equal(find(tree, (n) => n.type === FormButton && n.props.label === "Remover insumo"), undefined);
+  find(tree, (n) => n.type === FieldTrigger && n.props.label === "Insumos utilizados").props.onPress();
+  tree = render();
+  find(tree, (n) => n.type === "TouchableRipple" && n.props.accessibilityLabel.startsWith("Calcário")).props.onPress();
+  tree = render();
+  find(tree, (n) => n.type === FormButton && n.props.label === "Confirmar").props.onPress();
+  tree = render();
+  assert.equal(find(tree, (n) => n.type === FormField && n.props.id === "used-supply-b"), undefined);
+  assert.equal(find(tree, (n) => n.type === FormField && n.props.id === "used-supply-a").props.value, "2");
   find(
     tree,
     (n) => n.type === FormButton && n.props.label === "Salvar lançamento",
   ).props.onPress();
   assert.deepEqual(saved.supplies, [
     { supplyId: "a", quantity: "2" },
-    { supplyId: "b", quantity: "0" },
   ]);
 });
 
@@ -219,4 +229,66 @@ test("observações permanecem disponíveis ao planejar", () => {
       (n) => n.type === FormField && n.props.id === "calendar-activity-notes",
     ),
   );
+});
+
+test("mão de obra completa centavos ao sair sem preencher campo vazio", () => {
+  states = [];
+  cursor = 0;
+  effects = [];
+  let tree = render();
+  const field = () => find(tree, (n) => n.type === FormField && n.props.id === "activity-labor-cost");
+  for (const [input, expected] of [["", ""], ["236", "236,00"], ["12,5", "12,50"], ["12.34", "12,34"], [",5", "0,50"], ["0", "0,00"]]) {
+    field().props.onChangeText(input);
+    tree = render();
+    field().props.onBlur();
+    tree = render();
+    assert.equal(field().props.value, expected);
+  }
+});
+
+test("ao confirmar cancelamento, o carregamento aparece somente no botão cancelar", () => {
+  states = []; cursor = 0; effects = [];
+  const activityProps = { ...props, mode: "launch", activity: { id: "activity", plotId: "plot" } };
+  const renderActivity = () => { cursor = 0; return CalendarActivityForm(activityProps); };
+  let tree = renderActivity();
+  find(tree, (n) => n.type === FormButton && n.props.label === "Cancelar atividade").props.onPress();
+  tree = renderActivity();
+  find(tree, (n) => n.type === DiscardChangesModal && n.props.title === "Cancelar atividade?").props.onDiscard();
+  tree = renderActivity();
+  const cancel = find(tree, (n) => n.type === FormButton && n.props.label === "Cancelando…");
+  const save = find(tree, (n) => n.type === FormButton && n.props.label === "Salvar lançamento");
+  assert.equal(cancel?.props.loading, true);
+  assert.equal(save?.props.loading, false);
+  assert.equal(saved.kind, "cancel");
+});
+
+test("nova tentativa de cancelamento permanece no botão cancelar", () => {
+  states = []; cursor = 0; effects = [];
+  const commands = [];
+  const activityProps = { ...props, mode: "launch", activity: { id: "activity", plotId: "plot" }, onSave: (command) => {
+    commands.push(command);
+    return commands.length === 1 ? { status: "error", retrySameCommand: true, message: "Tente novamente" } : { status: "saved" };
+  } };
+  const renderActivity = () => { cursor = 0; return CalendarActivityForm(activityProps); };
+  let tree = renderActivity();
+  find(tree, (n) => n.type === FormButton && n.props.label === "Cancelar atividade").props.onPress();
+  tree = renderActivity();
+  find(tree, (n) => n.type === DiscardChangesModal && n.props.title === "Cancelar atividade?").props.onDiscard();
+  tree = renderActivity();
+  assert.equal(find(tree, (n) => n.type === FormButton && n.props.label === "Salvar lançamento").props.disabled, true);
+  find(tree, (n) => n.type === FormButton && n.props.label === "Tentar cancelar novamente").props.onPress();
+  tree = renderActivity();
+  assert.equal(find(tree, (n) => n.type === FormButton && n.props.label === "Cancelando…").props.loading, true);
+  assert.deepEqual(commands[0], commands[1]);
+});
+
+test("ao salvar lançamento, o carregamento permanece no botão salvar", () => {
+  states = []; cursor = 0; effects = [];
+  const activityProps = { ...props, mode: "launch", activity: { id: "activity", plotId: "plot" } };
+  const renderActivity = () => { cursor = 0; return CalendarActivityForm(activityProps); };
+  let tree = renderActivity();
+  find(tree, (n) => n.type === FormButton && n.props.label === "Salvar lançamento").props.onPress();
+  tree = renderActivity();
+  assert.equal(find(tree, (n) => n.type === FormButton && n.props.label === "Salvando…").props.loading, true);
+  assert.equal(find(tree, (n) => n.type === FormButton && n.props.label === "Cancelar atividade").props.loading, false);
 });

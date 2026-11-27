@@ -22,10 +22,10 @@ export function PlanCard({ plan, onPressDetails, onPressApply }: PlanCardProps) 
       </Text>
       <CardActions>
         <FormButton
-          label="Ver detalhes"
+          label="Editar"
           variant="secondary"
           onPress={() => onPressDetails(plan.id)}
-          accessibilityLabel={`Ver detalhes do plano ${plan.name}`}
+          accessibilityLabel={`Editar plano ${plan.name}`}
         />
         <FormButton
           label="Aplicar ao Talhão"

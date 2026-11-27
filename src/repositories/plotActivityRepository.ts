@@ -103,6 +103,11 @@ function readActivity(value: unknown, version: number): PlotActivity {
   ) {
     throw new Error("Atividade do talhão armazenada inválida.");
   }
+  if (value.cancelledDate !== undefined &&
+      (version < 5 || value.status !== "cancelled" || typeof value.cancelledDate !== "string" ||
+       validateCalendarDate(value.cancelledDate) !== value.cancelledDate)) {
+    throw new Error("Data de cancelamento inválida.");
+  }
   let origin: PlotActivity["origin"];
   if (value.origin !== undefined) {
     const raw = value.origin;
@@ -125,6 +130,7 @@ function readActivity(value: unknown, version: number): PlotActivity {
     id: value.id,
     plotId: value.plotId,
     status: value.status,
+    ...(value.cancelledDate !== undefined && { cancelledDate: value.cancelledDate as string }),
     ...(origin && { origin }),
   };
 }
@@ -196,7 +202,7 @@ function readDocument(key: string): Document {
   const version = isRecord(document) ? document.schemaVersion : undefined;
   if (
     !isRecord(document) ||
-    (version !== 1 && version !== 2 && version !== 3 && version !== 4) ||
+    (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) ||
     !Array.isArray(document.activities) ||
     !Array.isArray(document.imports) ||
     (version !== 1 && !Array.isArray(document.launches))
@@ -246,7 +252,7 @@ function readDocument(key: string): Document {
 }
 
 function saveDocument(key: string, document: Document): void {
-  getStorage().set(key, JSON.stringify({ schemaVersion: 4, ...document }));
+  getStorage().set(key, JSON.stringify({ schemaVersion: 5, ...document }));
 }
 
 function requirePlot(profileEmail: string, plotId: string): void {
@@ -266,6 +272,15 @@ export const plotActivityRepository = {
     return plotActivityRepository
       .listByProfile(profileEmail)
       .filter((activity) => activity.plotId === plotId);
+  },
+
+  // Reúne dados do mesmo documento antes de projetar o histórico do talhão.
+  listHistory(profileEmail: string, plotId: string) {
+    const { activities, launches } = readDocument(profileKey(profileEmail));
+    const byActivity = new Map(launches.map((launch) => [launch.activityId, launch]));
+    return activities
+      .filter((activity) => activity.plotId === plotId && activity.status !== "open")
+      .map((activity) => ({ activity, launch: byActivity.get(activity.id) }));
   },
 
   listForCalendar(profileEmail: string): CalendarActivity[] {
@@ -338,7 +353,11 @@ export const plotActivityRepository = {
       throw new PlotActivitySaveError("Esta atividade já foi concluída.");
     }
     // Uma única escrita conserva identidade e origem e não cria lançamento.
-    document.activities[index] = { ...activity, status: "cancelled" };
+    document.activities[index] = {
+      ...activity,
+      status: "cancelled",
+      cancelledDate: validateCalendarDate(localCalendarDay(new Date())),
+    };
     saveDocument(key, document);
   },
 

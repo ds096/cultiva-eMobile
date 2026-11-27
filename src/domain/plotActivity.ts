@@ -5,6 +5,7 @@ export type PlotActivity = PlanActivity &
   Readonly<{
     plotId: string;
     status: "open" | "completed" | "cancelled";
+    cancelledDate?: string;
     origin?: Readonly<{
       planId: string;
       planActivityId: string;
@@ -48,4 +49,17 @@ export function getPlotActivityStatus(
   if (activity.status === "cancelled") return "Cancelada";
   const day = activity.plannedDate?.slice(0, 10);
   return day && day < localDay ? "Atrasada" : "Em aberto";
+}
+
+// Datas de calendário podem ser comparadas pelo dia; registros antigos sem data ficam ao final.
+export function orderPlotActivities(activities: readonly PlotActivity[]): PlotActivity[] {
+  return [...activities].sort((a, b) => {
+    const first = a.plannedDate?.slice(0, 10);
+    const second = b.plannedDate?.slice(0, 10);
+    if (!first && second) return 1;
+    if (first && !second) return -1;
+    return (first ?? "").localeCompare(second ?? "") ||
+      a.category.localeCompare(b.category, "pt-BR", { sensitivity: "base" }) ||
+      a.id.localeCompare(b.id);
+  });
 }

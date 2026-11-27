@@ -24,7 +24,7 @@ import {
 } from "../domain/activityCost";
 import { normalizeSupplyDecimal, type Supply } from "../domain/supply";
 import { supplyRepository } from "../repositories/supplyRepository";
-import { isSupplyDecimalEditingValue } from "../utilities/supplyDecimalInput";
+import { completeMoneyDecimal, isSupplyDecimalEditingValue } from "../utilities/supplyDecimalInput";
 import {
   validateExecutionDate,
   type PlotActivity,
@@ -35,7 +35,7 @@ import { formatDate, localCalendarDay } from "../utilities/activityDateInput";
 import { useLocalCalendarDay } from "../utilities/useLocalCalendarDay";
 import { DateField } from "./DateField";
 import { DiscardChangesModal } from "./DiscardChangesModal";
-import { FormButton, FormField } from "./FormControls";
+import { CardActions, FormButton, FormField } from "./FormControls";
 import { FieldModal, FieldTrigger, SelectField } from "./SelectField";
 
 const categories = ACTIVITY_CATEGORIES.map((label) => ({
@@ -145,6 +145,7 @@ export function CalendarActivityForm({
   const [errors, setErrors] = useState<Errors>({});
   const [feedback, setFeedback] = useState("");
   const [saving, setSaving] = useState(false);
+  const [savingKind, setSavingKind] = useState<CalendarActivityCommand["kind"]>();
   const [retryKind, setRetryKind] = useState<CalendarActivityCommand["kind"]>();
   const retrying = retryKind !== undefined;
   const [leaving, setLeaving] = useState(false);
@@ -285,6 +286,8 @@ export function CalendarActivityForm({
     }
     if (!command) return;
     saveLock.current = true;
+    // O indicador acompanha a operação iniciada, inclusive em nova tentativa.
+    setSavingKind(command.kind);
     setSaving(true);
     const result = onSave(command);
     if (result.status === "error") {
@@ -292,6 +295,7 @@ export function CalendarActivityForm({
       pendingSave.current = result.retrySameCommand ? command : null;
       setRetryKind(result.retrySameCommand ? command.kind : undefined);
       setSaving(false);
+      setSavingKind(undefined);
       saveLock.current = false;
       showError(result.message);
       return;
@@ -426,6 +430,7 @@ export function CalendarActivityForm({
                 value={laborCost}
                 keyboardType="decimal-pad"
                 editable={!locked}
+                onBlur={() => setLaborCost((value) => completeMoneyDecimal(value))}
                 onChangeText={(value) => {
                   if (isSupplyDecimalEditingValue(value)) {
                     setLaborCost(value);
@@ -563,17 +568,6 @@ export function CalendarActivityForm({
                       }
                     }}
                   />
-                  <FormButton
-                    label="Remover insumo"
-                    accessibilityLabel={`Remover insumo ${supply.name}`}
-                    variant="remove"
-                    disabled={locked}
-                    onPress={() =>
-                      setUsedSupplies((items) =>
-                        items.filter((item) => item.supply.id !== supply.id),
-                      )
-                    }
-                  />
                 </View>
               ))}
               {costError ? (
@@ -589,32 +583,36 @@ export function CalendarActivityForm({
               </View>
             </View>
           )}
-          {activity && (
+          {activity ? (
+            <CardActions>
+              <FormButton
+                label={saving && savingKind === "cancel" ? "Cancelando…" : retryKind === "cancel" ? "Tentar cancelar novamente" : "Cancelar atividade"}
+                variant="remove"
+                disabled={saving || (retrying && retryKind !== "cancel")}
+                loading={saving && savingKind === "cancel"}
+                onPress={() => {
+                  if (retryKind === "cancel") {
+                    save(true);
+                    return;
+                  }
+                  Keyboard.dismiss();
+                  setCancelVisible(true);
+                }}
+              />
+              <FormButton
+                label={saving && savingKind !== "cancel" ? "Salvando…" : retrying && retryKind !== "cancel" ? "Tentar salvar novamente" : "Salvar lançamento"}
+                onPress={() => save()}
+                disabled={saving || retryKind === "cancel"}
+                loading={saving && savingKind !== "cancel"}
+              />
+            </CardActions>
+          ) : (
             <FormButton
-              label="Cancelar atividade"
-              variant="remove"
-              disabled={locked}
-              onPress={() => {
-                Keyboard.dismiss();
-                setCancelVisible(true);
-              }}
+              label={saving ? "Salvando…" : retrying ? "Tentar salvar novamente" : planning ? "Salvar planejamento" : "Salvar lançamento"}
+              onPress={() => save()}
+              loading={saving}
             />
           )}
-          <FormButton
-            label={
-              saving
-                ? "Salvando…"
-                : retrying
-                  ? retryKind === "cancel"
-                    ? "Tentar cancelar novamente"
-                    : "Tentar salvar novamente"
-                  : planning
-                    ? "Salvar planejamento"
-                    : "Salvar lançamento"
-            }
-            onPress={() => save()}
-            loading={saving}
-          />
         </ScrollView>
       </KeyboardAvoidingView>
     </>
@@ -629,7 +627,7 @@ const styles = StyleSheet.create({
     gap: tokens.space.md,
     backgroundColor: tokens.color.surface,
     borderWidth: 1,
-    borderColor: tokens.color.border,
+    borderColor: tokens.color.controlBorder,
     borderRadius: tokens.radius.card,
     padding: tokens.space.md,
   },
@@ -643,9 +641,8 @@ const styles = StyleSheet.create({
   },
   // A borda reforça a seleção sem substituir o ícone e o estado acessível.
   optionSelected: {
-    borderColor: tokens.color.primary,
-    borderWidth: 2,
-    backgroundColor: tokens.color.successBg,
+    borderColor: tokens.color.controlBorder,
+    backgroundColor: tokens.color.surfaceMuted,
   },
   modalActions: { flexDirection: "row", gap: tokens.space.sm },
   modalAction: { flex: 1, minWidth: 0 },
@@ -663,11 +660,12 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.color.surfaceMuted,
     borderRadius: tokens.radius.input,
   },
+  // O contorno agrupa os dados sem alterar o fundo do formulário.
   supplyItem: {
     gap: tokens.space.sm,
     padding: tokens.space.md,
     borderWidth: 1,
-    borderColor: tokens.color.border,
+    borderColor: tokens.color.controlBorder,
     borderRadius: tokens.radius.card,
   },
 });

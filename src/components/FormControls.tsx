@@ -19,6 +19,7 @@ type FieldProps = Pick<
   ComponentProps<typeof TextInput>,
   | "value"
   | "onChangeText"
+  | "onBlur"
   | "keyboardType"
   | "placeholder"
   | "editable"

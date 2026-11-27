@@ -91,7 +91,7 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 - A edição e a exclusão de atividades planejadas, inclusive importadas, seguem previstas.
 - Uma atividade pendente fica em aberto durante o dia previsto e aparece como atrasada a partir do dia local seguinte. Um lançamento a conclui. Cancelar após confirmação preserva a atividade, impede lançamento e a remove das listas de planejamento e do calendário.
 - O seletor compartilhado abre ao tocar no campo e permite navegar por mês e ano. Em espaços estreitos ou com fonte ampliada, os dias do mês aparecem em uma lista visual.
-- Os documentos locais de planos usam a versão 3 e os de atividades usam a versão 4, nas mesmas chaves por perfil. A leitura dos formatos anteriores usa a data inicial como data única, preserva os campos antigos e usa a categoria Outros se não houver categoria registrada. Lançamentos anteriores não recebem custos inventados; a próxima gravação conserva seus dados no formato atual.
+- Os documentos locais de planos usam a versão 3 e os de atividades usam a versão 5, nas mesmas chaves por perfil. A leitura dos formatos anteriores usa a data inicial como data única, preserva os campos antigos e usa a categoria Outros se não houver categoria registrada. Lançamentos anteriores não recebem custos inventados; a próxima gravação conserva seus dados no formato atual.
 - Datas planejadas e de execução são datas de calendário; instantes de auditoria e sincronização são conceitos separados para evitar mudança de dia por fuso horário.
 - A regra para excluir atividade que possui lançamento está pendente. Não apagar lançamento ou histórico em cascata.
 - Repetir tecnicamente uma importação não pode duplicar atividades. Nova importação intencional deve ser distinguida de reenvio.
@@ -103,7 +103,7 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 - Nem todo lançamento utiliza insumos, fotos ou gastos. Não tornar todos os campos obrigatórios sem regra definida.
 - O formulário pode ser ajustado antes de salvar. Eventual rascunho não é lançamento salvo e não está automaticamente incluído no escopo.
 - Após salvamento local, o lançamento é imutável, mesmo antes da sincronização. Não criar tela, ação, caso de uso ou endpoint para editar seus dados de negócio.
-- Consultar detalhes pelo histórico do talhão. Preservar conteúdo original e auditoria de criação e sincronização.
+- Consultar detalhes pelo histórico do talhão. Preservar conteúdo original e auditoria de criação e sincronização. O histórico local exibe realizadas e canceladas, por data de execução ou cancelamento, da mais recente à mais antiga; dados sem data ficam ao final. Cancelamentos novos registram o dia local; antigos permanecem sem data. Uma execução posterior à data prevista é apresentada como realizada em atraso.
 - Atualizar estado de envio ou associar resultado do upload de foto já prevista não altera os dados de negócio. Reenvio técnico mantém o conteúdo original.
 - O tratamento de lançamento salvo incorretamente ou rejeitado pelo backend está pendente. Não convertê-lo em edição, exclusão ou substituição automática.
 
