@@ -1,4 +1,5 @@
 import { validateCalendarDate, type PlanActivity } from "./activity";
+import type { LaunchCosts } from "./activityCost";
 
 export type PlotActivity = PlanActivity &
   Readonly<{
@@ -18,6 +19,7 @@ export type ActivityLaunch = Readonly<{
   executionDate: string;
   createdAt?: string;
   notes?: string;
+  costs?: LaunchCosts;
 }>;
 
 export type CalendarActivity = PlotActivity & {

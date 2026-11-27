@@ -20,6 +20,8 @@ import { localCalendarDay } from "../utilities/activityDateInput";
 import { normalizeEmail } from "../utilities/email";
 import { planRepository } from "./planRepository";
 import { plotRepository } from "./plotRepository";
+import { calculateLaunchCosts, snapshotUsedSupply, type UsedSupply } from "../domain/activityCost";
+import { supplyRepository } from "./supplyRepository";
 
 export type ImportPlotActivitiesCommand = Readonly<{
   id: string;
@@ -57,6 +59,8 @@ export type LaunchActivityCommand = Readonly<{
   id: string;
   executionDate: string;
   notes?: string;
+  laborCost?: string;
+  supplies?: readonly Readonly<{ supplyId: string; quantity: string }>[];
 }> &
   (
     | Readonly<{ kind: "planned"; activityId: string }>
@@ -94,7 +98,7 @@ function readActivity(value: unknown, version: number): PlotActivity {
     !isId(value.plotId) ||
     (value.status !== "open" &&
       value.status !== "completed" &&
-      !(version === 3 && value.status === "cancelled")) ||
+      !(version >= 3 && value.status === "cancelled")) ||
     (version === 1 && value.origin === undefined)
   ) {
     throw new Error("Atividade do talhão armazenada inválida.");
@@ -117,7 +121,7 @@ function readActivity(value: unknown, version: number): PlotActivity {
     };
   }
   return {
-    ...readStoredActivity(value, version !== 3),
+    ...readStoredActivity(value, version < 3),
     id: value.id,
     plotId: value.plotId,
     status: value.status,
@@ -139,6 +143,19 @@ function readLaunch(value: unknown): ActivityLaunch {
   ) {
     throw new Error("Lançamento armazenado inválido.");
   }
+  let costs: ActivityLaunch["costs"];
+  if (value.costs !== undefined) {
+    const raw = value.costs;
+    if (!isRecord(raw) || !Array.isArray(raw.supplies) || typeof raw.total !== "string" ||
+        (raw.laborCost !== undefined && typeof raw.laborCost !== "string") ||
+        raw.supplies.some((item: unknown) => !isRecord(item) ||
+          [item.supplyId, item.name, item.unit, item.acquiredQuantity, item.acquiredCost, item.quantity, item.cost].some((field) => typeof field !== "string"))) {
+      throw new Error("Custos armazenados inválidos.");
+    }
+    costs = calculateLaunchCosts(raw.laborCost as string | undefined, raw.supplies as UsedSupply[]);
+    if (costs.total !== raw.total || costs.laborCost !== raw.laborCost)
+      throw new Error("Custos armazenados inválidos.");
+  }
   return {
     id: value.id,
     activityId: value.activityId,
@@ -147,6 +164,7 @@ function readLaunch(value: unknown): ActivityLaunch {
     executionDate: validateExecutionDate(value.executionDate),
     createdAt: value.createdAt,
     notes: normalizeOptionalText(value.notes),
+    ...(costs && { costs }),
   };
 }
 
@@ -178,7 +196,7 @@ function readDocument(key: string): Document {
   const version = isRecord(document) ? document.schemaVersion : undefined;
   if (
     !isRecord(document) ||
-    (version !== 1 && version !== 2 && version !== 3) ||
+    (version !== 1 && version !== 2 && version !== 3 && version !== 4) ||
     !Array.isArray(document.activities) ||
     !Array.isArray(document.imports) ||
     (version !== 1 && !Array.isArray(document.launches))
@@ -228,7 +246,7 @@ function readDocument(key: string): Document {
 }
 
 function saveDocument(key: string, document: Document): void {
-  getStorage().set(key, JSON.stringify({ schemaVersion: 3, ...document }));
+  getStorage().set(key, JSON.stringify({ schemaVersion: 4, ...document }));
 }
 
 function requirePlot(profileEmail: string, plotId: string): void {
@@ -349,6 +367,19 @@ export const plotActivityRepository = {
       localCalendarDay(now),
     );
     const notes = normalizeOptionalText(command.notes);
+    let costs: ActivityLaunch["costs"];
+    try {
+      const choices = command.supplies ?? [];
+      const available = choices.length ? supplyRepository.list(profileEmail) : [];
+      const used = choices.map(({ supplyId, quantity }) => {
+        const supply = available.find((item) => item.id === supplyId && !item.exhausted);
+        if (!supply) throw new Error("Um insumo selecionado não está disponível. Revise a seleção.");
+        return snapshotUsedSupply(supply, quantity);
+      });
+      costs = calculateLaunchCosts(command.laborCost, used);
+    } catch (error) {
+      throw new PlotActivitySaveError(error instanceof Error ? error.message : "Não foi possível calcular os custos.");
+    }
     let activityId: string;
     if (command.kind === "planned") {
       const index = document.activities.findIndex(
@@ -388,6 +419,7 @@ export const plotActivityRepository = {
       executionDate,
       createdAt: now.toISOString(),
       notes,
+      costs,
     };
     // O MMKV recebe atividade e execução juntas para evitar conclusões parciais.
     document.launches.push(launch);

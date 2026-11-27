@@ -1,10 +1,16 @@
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useState, type ReactNode } from "react";
-import { Keyboard, Modal, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Keyboard,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { Text, TouchableRipple } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { tokens } from "../theme/theme";
-import { FormButton } from "./FormControls";
 
 type FieldTriggerProps = {
   label: string;
@@ -93,6 +99,13 @@ export function FieldModal({
         edges={["top", "right", "bottom", "left"]}
         style={styles.backdrop}
       >
+        {/* A ?rea externa fecha o seletor sem interceptar toques no conte?do. */}
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Fechar"
+        />
         <View style={styles.modal} accessibilityViewIsModal>
           {children}
         </View>
@@ -139,9 +152,6 @@ export function SelectField<T extends string>({
       />
       {open && (
         <FieldModal onClose={() => setOpen(false)}>
-          <Text variant="titleLarge" accessibilityRole="header">
-            {title}
-          </Text>
           <ScrollView
             style={styles.scroll}
             contentContainerStyle={styles.options}
@@ -174,11 +184,6 @@ export function SelectField<T extends string>({
               </TouchableRipple>
             ))}
           </ScrollView>
-          <FormButton
-            label="Fechar"
-            variant="secondary"
-            onPress={() => setOpen(false)}
-          />
         </FieldModal>
       )}
     </>

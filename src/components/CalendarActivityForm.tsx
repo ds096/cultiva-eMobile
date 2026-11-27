@@ -1,14 +1,16 @@
 import { randomUUID } from "expo-crypto";
+import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { usePreventRemove } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { useRef, useState, type ComponentRef } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   Keyboard,
   KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
+  View,
 } from "react-native";
-import { Text } from "react-native-paper";
+import { Text, TouchableRipple } from "react-native-paper";
 import {
   ACTIVITY_CATEGORIES,
   type ActivityCategory,
@@ -16,17 +18,25 @@ import {
 } from "../domain/activity";
 import { getCurrentRevision, type Plot } from "../domain/plot";
 import {
+  calculateLaunchCosts,
+  formatCost,
+  snapshotUsedSupply,
+} from "../domain/activityCost";
+import { normalizeSupplyDecimal, type Supply } from "../domain/supply";
+import { supplyRepository } from "../repositories/supplyRepository";
+import { isSupplyDecimalEditingValue } from "../utilities/supplyDecimalInput";
+import {
   validateExecutionDate,
   type PlotActivity,
 } from "../domain/plotActivity";
 import type { LaunchActivityCommand } from "../repositories/plotActivityRepository";
 import { tokens } from "../theme/theme";
-import { localCalendarDay } from "../utilities/activityDateInput";
+import { formatDate, localCalendarDay } from "../utilities/activityDateInput";
 import { useLocalCalendarDay } from "../utilities/useLocalCalendarDay";
 import { DateField } from "./DateField";
 import { DiscardChangesModal } from "./DiscardChangesModal";
 import { FormButton, FormField } from "./FormControls";
-import { SelectField } from "./SelectField";
+import { FieldModal, FieldTrigger, SelectField } from "./SelectField";
 
 const categories = ACTIVITY_CATEGORIES.map((label) => ({
   value: label,
@@ -35,6 +45,15 @@ const categories = ACTIVITY_CATEGORIES.map((label) => ({
 type Field = "plot" | "category" | "date";
 type Errors = Partial<Record<Field, string>>;
 
+function quantityError(value: string): string | undefined {
+  try {
+    normalizeSupplyDecimal(value || "0", true);
+    return undefined;
+  } catch {
+    return "Informe uma quantidade com até duas casas decimais.";
+  }
+}
+
 export type CalendarActivityMode = "plan" | "standalone" | "planned";
 export type CalendarActivityCommand =
   | { kind: "plan"; id: string; plotId: string; input: PlanActivityInput }
@@ -42,6 +61,7 @@ export type CalendarActivityCommand =
   | LaunchActivityCommand;
 
 type Props = {
+  profileEmail: string;
   mode: CalendarActivityMode;
   initialDate?: string;
   plots: Plot[];
@@ -55,6 +75,7 @@ type Props = {
 };
 
 export function CalendarActivityForm({
+  profileEmail,
   mode,
   initialDate,
   plots,
@@ -78,6 +99,49 @@ export function CalendarActivityForm({
   );
   const [category, setCategory] = useState<ActivityCategory>();
   const [notes, setNotes] = useState("");
+  const [laborCost, setLaborCost] = useState("");
+  const [supplyState, setSupplyState] = useState<{
+    status: "loading" | "error" | "ready";
+    supplies: Supply[];
+  }>({ status: "loading", supplies: [] });
+  const [usedSupplies, setUsedSupplies] = useState<
+    { supply: Supply; quantity: string }[]
+  >([]);
+  const [supplyModalOpen, setSupplyModalOpen] = useState(false);
+  const [draftSupplyIds, setDraftSupplyIds] = useState<string[]>([]);
+  const [costError, setCostError] = useState("");
+  function loadSupplies() {
+    try {
+      setSupplyState({
+        status: "ready",
+        supplies: supplyRepository
+          .list(profileEmail)
+          .filter((item) => !item.exhausted),
+      });
+    } catch {
+      setSupplyState({ status: "error", supplies: [] });
+    }
+  }
+  useEffect(() => {
+    let active = true;
+    if (!planning) {
+      // A leitura pode migrar dados locais; não deve ocorrer durante a renderização.
+      Promise.resolve().then(() => {
+        if (!active) return;
+        try {
+          const supplies = supplyRepository
+            .list(profileEmail)
+            .filter((item) => !item.exhausted);
+          if (active) setSupplyState({ status: "ready", supplies });
+        } catch {
+          if (active) setSupplyState({ status: "error", supplies: [] });
+        }
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [profileEmail, planning]);
   const [errors, setErrors] = useState<Errors>({});
   const [feedback, setFeedback] = useState("");
   const [saving, setSaving] = useState(false);
@@ -94,6 +158,8 @@ export function CalendarActivityForm({
   const dirty = Boolean(
     category ||
     notes ||
+    laborCost ||
+    usedSupplies.length ||
     date?.slice(0, 10) !== initialValue?.slice(0, 10) ||
     (plots.length > 1 && !activity && plotId) ||
     retrying,
@@ -103,6 +169,34 @@ export function CalendarActivityForm({
     label: getCurrentRevision(plot).data.name,
   }));
   const plotName = plotOptions.find(({ value }) => value === plotId)?.label;
+  let total: string | undefined;
+  try {
+    total = calculateLaunchCosts(
+      laborCost,
+      usedSupplies.map(({ supply, quantity }) =>
+        snapshotUsedSupply(supply, quantity || "0"),
+      ),
+    ).total;
+  } catch {
+    // Enquanto o valor é digitado, o total não deve parecer válido.
+  }
+
+  function confirmSupplies() {
+    // Preserva quantidades das aquisições que continuam selecionadas.
+    setUsedSupplies((previous) =>
+      supplyState.supplies
+        .filter((supply) => draftSupplyIds.includes(supply.id))
+        .map(
+          (supply) =>
+            previous.find((item) => item.supply.id === supply.id) ?? {
+              supply,
+              quantity: "",
+            },
+        ),
+    );
+    setSupplyModalOpen(false);
+    setCostError("");
+  }
   const disablePrevention = usePreventRemove(
     dirty && !leaving,
     ({ repeat }) => {
@@ -144,6 +238,11 @@ export function CalendarActivityForm({
         }
       }
       setErrors(next);
+      if (!planning && total === undefined) {
+        setCostError("Informe custos e quantidades válidos.");
+        showError("Revise os custos antes de salvar.");
+        return;
+      }
       if (Object.keys(next).length || !date) {
         showError("Revise os campos indicados antes de salvar.");
         return;
@@ -162,17 +261,25 @@ export function CalendarActivityForm({
           kind: "planned",
           id,
           executionDate: date,
-          notes,
           activityId: activity.id,
+          laborCost: laborCost || undefined,
+          supplies: usedSupplies.map(({ supply, quantity }) => ({
+            supplyId: supply.id,
+            quantity: quantity || "0",
+          })),
         };
       } else if (category) {
         command = {
           kind: "standalone",
           id,
           executionDate: date,
-          notes,
           plotId,
           category,
+          laborCost: laborCost || undefined,
+          supplies: usedSupplies.map(({ supply, quantity }) => ({
+            supplyId: supply.id,
+            quantity: quantity || "0",
+          })),
         };
       }
     }
@@ -200,11 +307,6 @@ export function CalendarActivityForm({
     <>
       <DiscardChangesModal
         visible={discardVisible}
-        message={
-          retrying
-            ? "O salvamento ainda não foi confirmado."
-            : "A atividade ainda não foi salva."
-        }
         onContinue={() => {
           pendingRemoval.current = null;
           setDiscardVisible(false);
@@ -301,16 +403,192 @@ export function CalendarActivityForm({
               updateField("date");
             }}
           />
-          <FormField
-            id="calendar-activity-notes"
-            label="Observações (opcional)"
-            value={notes}
-            onChangeText={(value) => {
-              setNotes(value);
-              updateField();
-            }}
-            editable={!locked}
-          />
+          {planning && (
+            <FormField
+              id="calendar-activity-notes"
+              label="Observações (opcional)"
+              value={notes}
+              onChangeText={(value) => {
+                setNotes(value);
+                updateField();
+              }}
+              editable={!locked}
+            />
+          )}
+          {!planning && (
+            <View style={styles.costs}>
+              <Text variant="titleMedium" accessibilityRole="header">
+                Custos da atividade
+              </Text>
+              <FormField
+                id="activity-labor-cost"
+                label="Mão de obra (R$)"
+                value={laborCost}
+                keyboardType="decimal-pad"
+                editable={!locked}
+                onChangeText={(value) => {
+                  if (isSupplyDecimalEditingValue(value)) {
+                    setLaborCost(value);
+                    setCostError("");
+                  }
+                }}
+              />
+              {supplyState.status === "loading" && (
+                <Text>Carregando insumos…</Text>
+              )}
+              {supplyState.status === "error" && (
+                <>
+                  <Text>
+                    Não foi possível carregar os insumos. Você pode tentar
+                    novamente ou salvar sem insumos.
+                  </Text>
+                  <FormButton
+                    label="Tentar carregar insumos"
+                    variant="secondary"
+                    onPress={loadSupplies}
+                    disabled={locked}
+                  />
+                </>
+              )}
+              {supplyState.status === "ready" && (
+                <FieldTrigger
+                  label="Insumos utilizados"
+                  placeholder="Selecionar insumos"
+                  value={
+                    usedSupplies.length
+                      ? `${usedSupplies.length} ${usedSupplies.length === 1 ? "insumo selecionado" : "insumos selecionados"}`
+                      : undefined
+                  }
+                  icon="chevron-down"
+                  expanded={supplyModalOpen}
+                  disabled={locked || !supplyState.supplies.length}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setDraftSupplyIds(
+                      usedSupplies.map(({ supply }) => supply.id),
+                    );
+                    setSupplyModalOpen(true);
+                  }}
+                />
+              )}
+              {supplyState.status === "ready" &&
+                !supplyState.supplies.length && (
+                  <Text>Nenhum insumo disponível.</Text>
+                )}
+              {supplyModalOpen && (
+                <FieldModal onClose={() => setSupplyModalOpen(false)}>
+                  <Text variant="titleLarge" accessibilityRole="header">
+                    Selecionar insumos
+                  </Text>
+                  <ScrollView
+                    style={styles.modalScroll}
+                    contentContainerStyle={styles.modalOptions}
+                  >
+                    {supplyState.supplies.map((supply) => {
+                      const selected = draftSupplyIds.includes(supply.id);
+                      const label = `${supply.name} — ${supply.quantity.replace(".", ",")} ${supply.unit} — ${formatCost(supply.totalCost)} — ${supply.purchaseDate ? `Compra: ${formatDate(supply.purchaseDate)}` : "Data de compra não informada"}`;
+                      return (
+                        <TouchableRipple
+                          key={supply.id}
+                          accessibilityRole="checkbox"
+                          accessibilityLabel={label}
+                          accessibilityState={{ checked: selected }}
+                          onPress={() =>
+                            setDraftSupplyIds((ids) =>
+                              selected
+                                ? ids.filter((id) => id !== supply.id)
+                                : [...ids, supply.id],
+                            )
+                          }
+                          style={[styles.option, selected && styles.optionSelected]}
+                        >
+                          <View style={styles.optionContent}>
+                            <Text style={styles.optionLabel}>{label}</Text>
+                            <MaterialDesignIcons
+                              name={
+                                selected
+                                  ? "checkbox-marked"
+                                  : "checkbox-blank-outline"
+                              }
+                              size={24}
+                              color={tokens.color.primary}
+                              accessible={false}
+                            />
+                          </View>
+                        </TouchableRipple>
+                      );
+                    })}
+                  </ScrollView>
+                  <View style={styles.modalActions}>
+                    <View style={styles.modalAction}>
+                      <FormButton
+                        label="Cancelar"
+                        variant="secondary"
+                        onPress={() => setSupplyModalOpen(false)}
+                      />
+                    </View>
+                    <View style={styles.modalAction}>
+                      <FormButton label="Confirmar" onPress={confirmSupplies} />
+                    </View>
+                  </View>
+                </FieldModal>
+              )}
+              {usedSupplies.map(({ supply, quantity }) => (
+                <View key={supply.id} style={styles.supplyItem}>
+                  <Text variant="titleMedium">{supply.name}</Text>
+                  <Text style={styles.secondary}>
+                    Aquisição: {supply.quantity.replace(".", ",")} {supply.unit}{" "}
+                    · {formatCost(supply.totalCost)} ·{" "}
+                    {supply.purchaseDate
+                      ? `Compra: ${formatDate(supply.purchaseDate)}`
+                      : "Data de compra não informada"}
+                  </Text>
+                  <FormField
+                    id={`used-supply-${supply.id}`}
+                    label={`Quantidade utilizada (${supply.unit})`}
+                    value={quantity}
+                    error={costError ? quantityError(quantity) : undefined}
+                    keyboardType="decimal-pad"
+                    editable={!locked}
+                    onChangeText={(value) => {
+                      if (isSupplyDecimalEditingValue(value)) {
+                        setUsedSupplies((items) =>
+                          items.map((item) =>
+                            item.supply.id === supply.id
+                              ? { ...item, quantity: value }
+                              : item,
+                          ),
+                        );
+                        setCostError("");
+                      }
+                    }}
+                  />
+                  <FormButton
+                    label="Remover insumo"
+                    accessibilityLabel={`Remover insumo ${supply.name}`}
+                    variant="remove"
+                    disabled={locked}
+                    onPress={() =>
+                      setUsedSupplies((items) =>
+                        items.filter((item) => item.supply.id !== supply.id),
+                      )
+                    }
+                  />
+                </View>
+              ))}
+              {costError ? (
+                <Text style={styles.error} accessibilityRole="alert">
+                  {costError}
+                </Text>
+              ) : null}
+              <View style={styles.total}>
+                <Text variant="labelLarge">Custo total da atividade</Text>
+                <Text variant="titleLarge">
+                  {total === undefined ? "—" : formatCost(total)}
+                </Text>
+              </View>
+            </View>
+          )}
           {activity && (
             <FormButton
               label="Cancelar atividade"
@@ -347,4 +625,49 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: tokens.space.md, gap: tokens.space.md },
   error: { color: tokens.color.error },
+  costs: {
+    gap: tokens.space.md,
+    backgroundColor: tokens.color.surface,
+    borderWidth: 1,
+    borderColor: tokens.color.border,
+    borderRadius: tokens.radius.card,
+    padding: tokens.space.md,
+  },
+  secondary: { color: tokens.color.textSecondary },
+  modalScroll: { flexShrink: 1, flexGrow: 0 },
+  modalOptions: { gap: tokens.space.sm },
+  option: {
+    borderWidth: 1,
+    borderColor: tokens.color.border,
+    borderRadius: tokens.radius.input,
+  },
+  // A borda reforça a seleção sem substituir o ícone e o estado acessível.
+  optionSelected: {
+    borderColor: tokens.color.primary,
+    borderWidth: 2,
+    backgroundColor: tokens.color.successBg,
+  },
+  modalActions: { flexDirection: "row", gap: tokens.space.sm },
+  modalAction: { flex: 1, minWidth: 0 },
+  optionContent: {
+    minHeight: tokens.size.touch,
+    padding: tokens.space.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
+  },
+  optionLabel: { flex: 1 },
+  total: {
+    gap: tokens.space.xs,
+    padding: tokens.space.md,
+    backgroundColor: tokens.color.surfaceMuted,
+    borderRadius: tokens.radius.input,
+  },
+  supplyItem: {
+    gap: tokens.space.sm,
+    padding: tokens.space.md,
+    borderWidth: 1,
+    borderColor: tokens.color.border,
+    borderRadius: tokens.radius.card,
+  },
 });

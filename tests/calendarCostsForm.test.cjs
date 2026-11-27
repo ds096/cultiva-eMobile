@@ -1,0 +1,222 @@
+// @ts-nocheck: simula os componentes e o estado sem acessar dados do aparelho.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const Module = require("node:module");
+const fs = require("node:fs");
+const ts = require("typescript");
+let states, cursor, effects, saved;
+const component = (name) => Object.assign(() => null, { displayName: name });
+const FormField = component("FormField"),
+  FormButton = component("FormButton"),
+  SelectField = component("SelectField"),
+  FieldTrigger = component("FieldTrigger"),
+  FieldModal = component("FieldModal");
+const supply = (id, name) => ({
+  id,
+  name,
+  quantity: "10",
+  totalCost: "100",
+  unit: "kg",
+  createdAt: "2026-01-01T12:00:00Z",
+  exhausted: false,
+});
+const supplies = [{ ...supply("a", "Adubo"), purchaseDate: "2030-02-28T00:00:00.000Z" }, supply("b", "Calcário")];
+const jsx = {
+  jsx: (type, props) => ({ type, props }),
+  jsxs: (type, props) => ({ type, props }),
+  Fragment: "Fragment",
+};
+const react = {
+  useState(initial) {
+    const i = cursor++;
+    if (!(i in states))
+      states[i] = typeof initial === "function" ? initial() : initial;
+    return [
+      states[i],
+      (value) => {
+        states[i] = typeof value === "function" ? value(states[i]) : value;
+      },
+    ];
+  },
+  useRef(initial) {
+    const i = cursor++;
+    return (states[i] ??= { current: initial });
+  },
+  useEffect(fn) {
+    if (!effects.length) effects.push(fn);
+  },
+};
+const original = Module._load;
+Module._load = function (request, ...args) {
+  if (request === "react") return react;
+  if (request === "react/jsx-runtime") return jsx;
+  if (request === "react-native")
+    return {
+      Keyboard: { dismiss() {} },
+      StyleSheet: { create: (x) => x },
+      KeyboardAvoidingView: "KeyboardAvoidingView",
+      ScrollView: "ScrollView",
+      View: "View",
+    };
+  if (request === "react-native-paper")
+    return { Text: "Text", TouchableRipple: "TouchableRipple" };
+  if (request === "@react-native-vector-icons/material-design-icons")
+    return { MaterialDesignIcons: component("Icon") };
+  if (request === "expo-crypto") return { randomUUID: () => "launch-id" };
+  if (request === "expo-router") return { usePreventRemove: () => () => {} };
+  if (request === "expo-router/react-navigation")
+    return { useHeaderHeight: () => 0 };
+  if (request.endsWith("/repositories/supplyRepository"))
+    return { supplyRepository: { list: () => supplies } };
+  if (request.endsWith("/utilities/useLocalCalendarDay"))
+    return { useLocalCalendarDay: () => "2026-01-01" };
+  if (request === "./FormControls") return { FormField, FormButton };
+  if (request === "./SelectField")
+    return { SelectField, FieldTrigger, FieldModal };
+  if (request === "./DateField") return { DateField: component("DateField") };
+  if (request === "./DiscardChangesModal")
+    return { DiscardChangesModal: component("DiscardChangesModal") };
+  if (request.endsWith("/theme/theme"))
+    return { tokens: { color: {}, space: {}, radius: {}, size: {} } };
+  return original.call(this, request, ...args);
+};
+require.extensions[".ts"] = require.extensions[".tsx"] = (mod, filename) =>
+  mod._compile(
+    ts.transpileModule(fs.readFileSync(filename, "utf8"), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        jsx: ts.JsxEmit.ReactJSX,
+      },
+    }).outputText,
+    filename,
+  );
+const {
+  CalendarActivityForm,
+} = require("../src/components/CalendarActivityForm.tsx");
+Module._load = original;
+function find(node, predicate) {
+  if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = find(child, predicate);
+      if (found) return found;
+    }
+    return;
+  }
+  if (predicate(node)) return node;
+  for (const child of [].concat(node.props?.children ?? [])) {
+    const found = find(child, predicate);
+    if (found) return found;
+  }
+}
+const props = {
+  mode: "standalone",
+  profileEmail: "test@example.com",
+  plots: [{ id: "plot", revisions: [{ data: { name: "Talhão" } }] }],
+  onSave: (command) => {
+    saved = command;
+    return { status: "saved" };
+  },
+  onSaved() {},
+};
+function render() {
+  cursor = 0;
+  return CalendarActivityForm(props);
+}
+test("modal confirma vários insumos e quantidade vazia vale zero", async () => {
+  states = [];
+  cursor = 0;
+  effects = [];
+  saved = undefined;
+  let tree = render();
+  effects[0]();
+  await Promise.resolve();
+  tree = render();
+  find(
+    tree,
+    (n) => n.type === SelectField && n.props.label === "Categoria",
+  ).props.onChange("Irrigação");
+  find(
+    tree,
+    (n) => n.type === FieldTrigger && n.props.label === "Insumos utilizados",
+  ).props.onPress();
+  tree = render();
+  assert.match(find(tree, (n) => n.type === "TouchableRipple" && n.props.accessibilityLabel.startsWith("Adubo")).props.accessibilityLabel, /Compra: 28\/02\/2030/);
+  assert.match(find(tree, (n) => n.type === "TouchableRipple" && n.props.accessibilityLabel.startsWith("Calcário")).props.accessibilityLabel, /Data de compra não informada/);
+  find(
+    tree,
+    (n) =>
+      n.type === "TouchableRipple" &&
+      n.props.accessibilityLabel.startsWith("Adubo"),
+  ).props.onPress();
+  tree = render();
+  assert.equal(find(tree, (n) => n.type === "TouchableRipple" && n.props.accessibilityLabel.startsWith("Adubo")).props.accessibilityState.checked, true);
+  assert.ok(find(tree, (n) => n.type === "TouchableRipple" && n.props.accessibilityLabel.startsWith("Adubo")).props.style[1]);
+  find(
+    tree,
+    (n) =>
+      n.type === "TouchableRipple" &&
+      n.props.accessibilityLabel.startsWith("Calcário"),
+  ).props.onPress();
+  tree = render();
+  assert.equal(
+    find(tree, (n) => n.type === FormField && n.props.id === "used-supply-a"),
+    undefined,
+  );
+  find(
+    tree,
+    (n) => n.type === FormButton && n.props.label === "Confirmar",
+  ).props.onPress();
+  tree = render();
+  assert.ok(
+    find(tree, (n) => n.type === FormField && n.props.id === "used-supply-b"),
+  );
+  find(
+    tree,
+    (n) => n.type === FormField && n.props.id === "used-supply-a",
+  ).props.onChangeText("2");
+  tree = render();
+  find(
+    tree,
+    (n) => n.type === FieldTrigger && n.props.label === "Insumos utilizados",
+  ).props.onPress();
+  tree = render();
+  find(
+    tree,
+    (n) =>
+      n.type === "TouchableRipple" &&
+      n.props.accessibilityLabel.startsWith("Adubo"),
+  ).props.onPress();
+  tree = render();
+  find(
+    tree,
+    (n) => n.type === FormButton && n.props.label === "Cancelar",
+  ).props.onPress();
+  tree = render();
+  assert.equal(
+    find(tree, (n) => n.type === FormField && n.props.id === "used-supply-a")
+      .props.value,
+    "2",
+  );
+  find(
+    tree,
+    (n) => n.type === FormButton && n.props.label === "Salvar lançamento",
+  ).props.onPress();
+  assert.deepEqual(saved.supplies, [
+    { supplyId: "a", quantity: "2" },
+    { supplyId: "b", quantity: "0" },
+  ]);
+});
+
+test("observações permanecem disponíveis ao planejar", () => {
+  states = [];
+  cursor = 0;
+  effects = [];
+  const tree = CalendarActivityForm({ ...props, mode: "plan" });
+  assert.ok(
+    find(
+      tree,
+      (n) => n.type === FormField && n.props.id === "calendar-activity-notes",
+    ),
+  );
+});

@@ -146,6 +146,7 @@ export default function ActivityFormScreen() {
         (mode === "plan" || mode === "planned" || mode === "standalone") ? (
         <CalendarActivityForm
           key={key}
+          profileEmail={email ?? ""}
           mode={mode}
           initialDate={getInitialDate(date)}
           plots={data.plots}

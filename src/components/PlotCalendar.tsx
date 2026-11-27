@@ -10,9 +10,9 @@ import {
 } from "../domain/calendar";
 import type { CalendarActivity } from "../domain/plotActivity";
 import { tokens } from "../theme/theme";
-import { formatDate, localCalendarDay } from "../utilities/activityDateInput";
+import { localCalendarDay } from "../utilities/activityDateInput";
 import { useLocalCalendarDay } from "../utilities/useLocalCalendarDay";
-import { CalendarMonthDays, calendarActivityCount } from "./CalendarMonthDays";
+import { CalendarMonthDays } from "./CalendarMonthDays";
 import { CardActions, FormButton } from "./FormControls";
 import { PlotActivityCard } from "./PlotActivityCard";
 
@@ -57,19 +57,17 @@ export function PlotCalendar({
     }, [savedDate, savedId]),
   );
   const today = useLocalCalendarDay();
-  const { days, firstWeekday, pendingActivities, completedActivities } =
-    useMemo(
-      () => getCalendarMonth(month, activities, today, selectedDate),
-      [activities, month, today, selectedDate],
-    );
+  const { days, firstWeekday, selectedActivities, monthActivities, overdueActivities } =
+    useMemo(() => getCalendarMonth(month, activities, today, selectedDate), [
+      activities, month, today, selectedDate,
+    ]);
 
   const previousMonth = shiftCalendarMonth(month, -1);
   const nextMonth = shiftCalendarMonth(month, 1);
   const monthTitle = `${CALENDAR_MONTH_NAMES[Number(month.slice(5)) - 1]} de ${month.slice(0, 4)}`;
-  const selectedDay = days.find((day) => day.date === selectedDate);
   const activitySections = [
-    { title: "Atividades pendentes", items: pendingActivities },
-    { title: "Atividades concluídas", items: completedActivities },
+    { title: "Outras do mês", items: monthActivities },
+    { title: "Atrasadas de outros meses", items: overdueActivities },
   ];
 
   function showMonth(target?: string) {
@@ -125,19 +123,14 @@ export function PlotCalendar({
           selectedDate={selectedDate}
           onSelect={(date) => setView({ month, selectedDate: date })}
         />
-        {!hasPlots && <Text>Você ainda não possui talhões cadastrados.</Text>}
+        {!hasPlots && (
+          <Text style={styles.empty}>
+            Você ainda não possui talhões cadastrados.
+          </Text>
+        )}
       </View>
 
       <View style={styles.section}>
-        {selectedDay && (
-          <Text
-            variant="titleMedium"
-            accessibilityRole="header"
-            accessibilityLiveRegion="polite"
-          >
-            {`${formatDate(selectedDay.date)} - ${calendarActivityCount(selectedDay.activities.length)}`}
-          </Text>
-        )}
         <CardActions>
           <FormButton
             label="Lançar atividade"
@@ -152,10 +145,28 @@ export function PlotCalendar({
           />
         </CardActions>
       </View>
-      {hasPlots && !pendingActivities.length && !completedActivities.length && (
-        <Text>Nenhuma atividade para exibir neste mês.</Text>
+      {hasPlots &&
+        !selectedActivities.length &&
+        !monthActivities.length &&
+        !overdueActivities.length && (
+          <Text>Nenhuma atividade pendente neste mês ou atrasada de outros meses.</Text>
+        )}
+      {hasPlots && selectedActivities.length > 0 && (
+        <View style={styles.section}>
+          <Text variant="titleMedium" accessibilityRole="header">Atividades do dia</Text>
+          {selectedActivities.map((activity) => (
+            <PlotActivityCard
+              key={activity.id}
+              activity={activity}
+              plotName={activity.plotName}
+              localDay={today}
+              statusOnRight
+              onPress={() => onLaunchPlanned(activity.id)}
+            />
+          ))}
+        </View>
       )}
-      {activitySections
+      {hasPlots && activitySections
         .filter(({ items }) => items.length > 0)
         .map(({ title, items }) => (
           <View key={title} style={styles.section}>
@@ -168,6 +179,7 @@ export function PlotCalendar({
                 activity={activity}
                 plotName={activity.plotName}
                 localDay={today}
+                statusOnRight
                 onPress={
                   activity.status === "open"
                     ? () => onLaunchPlanned(activity.id)
@@ -183,6 +195,7 @@ export function PlotCalendar({
 
 const styles = StyleSheet.create({
   section: { gap: tokens.space.sm },
+  empty: { textAlign: "center" },
   monthNavigation: { flexDirection: "row", alignItems: "center" },
   monthButton: {
     width: tokens.size.touch,

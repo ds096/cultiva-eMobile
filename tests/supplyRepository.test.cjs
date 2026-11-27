@@ -57,6 +57,7 @@ const input = {
   quantity: "001,20",
   unit: "kg",
   totalCost: "0,00",
+  purchaseDate: "2030-02-28",
 };
 
 test("valida e normaliza decimais e unidades sem operações numéricas", () => {
@@ -65,6 +66,7 @@ test("valida e normaliza decimais e unidades sem operações numéricas", () => 
     quantity: "1.2",
     unit: "kg",
     totalCost: "0",
+    purchaseDate: "2030-02-28T00:00:00.000Z",
   });
   for (const unit of SUPPLY_UNITS)
     assert.equal(normalizeSupplyInput({ ...input, unit }).unit, unit);
@@ -83,6 +85,8 @@ test("valida e normaliza decimais e unidades sem operações numéricas", () => 
   for (const totalCost of ["-1", "1,234", "1.000,00", "NaN"]) {
     assert.throws(() => normalizeSupplyInput({ ...input, totalCost }));
   }
+  assert.throws(() => normalizeSupplyInput({ ...input, purchaseDate: "" }));
+  assert.throws(() => normalizeSupplyInput({ ...input, purchaseDate: "2030-02-30" }));
   assert.throws(() => normalizeSupplyInput({ ...input, name: " " }));
   assert.throws(() => normalizeSupplyInput({ ...input, unit: "ton" }));
   assert.throws(() => normalizeSupplyInput({ ...input, notes: 12 }));
@@ -123,6 +127,7 @@ test("migra dados existentes e preserva observações e falhas de gravação", (
         unit: "kg",
         totalCost: "0",
         exhausted: false,
+        notes: "Manter seco",
       },
     ],
   };
@@ -135,8 +140,13 @@ test("migra dados existentes e preserva observações e falhas de gravação", (
     failWrite = false;
   }
   assert.equal(values.get(key), raw);
-  assert.equal(repo.list(email)[0].notes, undefined);
-  assert.equal(JSON.parse(values.get(key)).schemaVersion, 2);
+  assert.equal(repo.list(email)[0].notes, "Manter seco");
+  assert.equal(repo.list(email)[0].purchaseDate, undefined);
+  assert.equal(JSON.parse(values.get(key)).schemaVersion, 3);
+  const version2 = { ...old, schemaVersion: 2 };
+  values.set(key, JSON.stringify(version2));
+  assert.equal(repo.list(email)[0].notes, "Manter seco");
+  assert.equal(JSON.parse(values.get(key)).schemaVersion, 3);
   const created = repo.create(email, {
     ...input,
     notes: "  proteger da chuva  ",

@@ -1,3 +1,5 @@
+import { validateCalendarDate } from "./activity";
+
 // Cada unidade representa o valor cadastrado; não há conversão automática.
 export const SUPPLY_UNITS = ["kg", "g", "L", "mL", "un."] as const;
 export type SupplyUnit = (typeof SUPPLY_UNITS)[number];
@@ -8,9 +10,13 @@ export type SupplyInput = Readonly<{
   unit: SupplyUnit;
   totalCost: string;
   notes?: string;
+  purchaseDate: string;
 }>;
 
-export type Supply = SupplyInput &
+type StoredSupplyInput = Omit<SupplyInput, "purchaseDate"> &
+  Readonly<{ purchaseDate?: string }>;
+
+export type Supply = StoredSupplyInput &
   Readonly<{
     id: string;
     profileEmail: string;
@@ -39,7 +45,7 @@ export function normalizeSupplyDecimal(
 }
 
 // Verifica campos obrigatórios antes de qualquer escrita no armazenamento.
-export function normalizeSupplyInput(input: SupplyInput): SupplyInput {
+export function normalizeStoredSupplyInput(input: StoredSupplyInput): StoredSupplyInput {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     throw new Error("Insumo inválido.");
   }
@@ -53,11 +59,20 @@ export function normalizeSupplyInput(input: SupplyInput): SupplyInput {
     throw new Error("Observação do insumo inválida.");
   }
   const notes = input.notes?.trim();
+  const purchaseDate = validateCalendarDate(input.purchaseDate);
   return {
     name: input.name.trim(),
     quantity: normalizeSupplyDecimal(input.quantity, false),
     unit: input.unit,
     totalCost: normalizeSupplyDecimal(input.totalCost, true),
     ...(notes ? { notes } : {}),
+    ...(purchaseDate ? { purchaseDate } : {}),
   };
+}
+
+// Novos cadastros exigem a data; registros antigos podem não possuí-la.
+export function normalizeSupplyInput(input: SupplyInput): SupplyInput {
+  const normalized = normalizeStoredSupplyInput(input);
+  if (!normalized.purchaseDate) throw new Error("Selecione a data da compra.");
+  return { ...normalized, purchaseDate: normalized.purchaseDate };
 }

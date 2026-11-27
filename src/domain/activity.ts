@@ -18,6 +18,7 @@ export type PlanActivityInput = Readonly<{
   category: ActivityCategory;
   plannedDate?: string;
   notes?: string;
+  notify?: boolean;
 }>;
 
 type LegacyActivityFields = Readonly<{
@@ -25,7 +26,6 @@ type LegacyActivityFields = Readonly<{
   description?: string;
   plannedStartDate?: string;
   estimatedDurationDays?: number;
-  notify?: boolean;
 }>;
 
 export type PlanActivity = PlanActivityInput &
@@ -95,8 +95,13 @@ export function normalizePlanActivityInput(
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     throw new Error("Atividade inválida.");
   }
+  // O campo ausente permanece ausente em atividades anteriores.
+  if (input.notify !== undefined && typeof input.notify !== "boolean") {
+    throw new Error("Preferência de notificação inválida.");
+  }
   return {
     category: requireActivityCategory(input.category),
+    ...(input.notify !== undefined && { notify: input.notify }),
     plannedDate: validateCalendarDate(input.plannedDate),
     notes: normalizeOptionalText(input.notes),
   };

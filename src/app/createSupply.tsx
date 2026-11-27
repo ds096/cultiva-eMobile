@@ -26,10 +26,11 @@ import {
 } from "../domain/supply";
 import { supplyRepository } from "../repositories/supplyRepository";
 import { theme, tokens } from "../theme/theme";
+import { DateField } from "../components/DateField";
 import { DiscardChangesModal } from "../components/DiscardChangesModal";
 import { isSupplyDecimalEditingValue } from "../utilities/supplyDecimalInput";
 
-type Field = "name" | "quantity" | "unit" | "totalCost";
+type Field = "name" | "quantity" | "unit" | "totalCost" | "purchaseDate";
 type Errors = Partial<Record<Field, string>>;
 
 export default function CreateSupplyScreen() {
@@ -39,7 +40,7 @@ export default function CreateSupplyScreen() {
   const [quantity, setQuantity] = useState("");
   const [unit, setUnit] = useState<SupplyUnit | "">("");
   const [totalCost, setTotalCost] = useState("");
-  const [notes, setNotes] = useState("");
+  const [purchaseDate, setPurchaseDate] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [feedback, setFeedback] = useState("");
   const [saving, setSaving] = useState(false);
@@ -49,9 +50,8 @@ export default function CreateSupplyScreen() {
   const [discardVisible, setDiscardVisible] = useState(false);
   const quantityRef = useRef<FormInput>(null);
   const costRef = useRef<FormInput>(null);
-  const notesRef = useRef<FormInput>(null);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const dirty = Boolean(name || quantity || unit || totalCost || notes);
+  const dirty = Boolean(name || quantity || unit || totalCost || purchaseDate);
   // Protege o rascunho ao voltar pelo cabeçalho ou pelo Android.
   const disablePrevention = usePreventRemove(
     dirty && !leaving,
@@ -89,6 +89,7 @@ export default function CreateSupplyScreen() {
       next.totalCost =
         "Informe um custo não negativo, com até duas casas decimais.";
     }
+    if (!purchaseDate) next.purchaseDate = "Selecione a data da compra.";
     setErrors(next);
     if (Object.keys(next).length || !unit) {
       showError("Revise os campos indicados antes de salvar.");
@@ -101,7 +102,7 @@ export default function CreateSupplyScreen() {
       // O domínio normaliza as strings antes da escrita do repositório.
       supplyRepository.create(
         email,
-        normalizeSupplyInput({ name, quantity, unit, totalCost, notes }),
+        normalizeSupplyInput({ name, quantity, unit, totalCost, purchaseDate }),
       );
     } catch {
       saveLock.current = false;
@@ -121,7 +122,6 @@ export default function CreateSupplyScreen() {
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
       <DiscardChangesModal
         visible={discardVisible}
-        message="O insumo ainda não foi salvo."
         onContinue={() => {
           pendingRemoval.current = null;
           setDiscardVisible(false);
@@ -240,22 +240,18 @@ export default function CreateSupplyScreen() {
               error={errors.totalCost}
               keyboardType="decimal-pad"
               editable={!saving}
-              returnKeyType="next"
-              submitBehavior="submit"
-              onSubmitEditing={() => notesRef.current?.focus()}
-            />
-            <FormField
-              id="supply-notes"
-              inputRef={notesRef}
-              label="Observação"
-              value={notes}
-              onChangeText={(value) => {
-                setNotes(value);
-                setFeedback("");
-              }}
-              editable={!saving}
               returnKeyType="done"
               submitBehavior="blurAndSubmit"
+            />
+            <DateField
+              label="Data da compra"
+              value={purchaseDate}
+              error={errors.purchaseDate}
+              disabled={saving}
+              onChange={(value) => {
+                setPurchaseDate(value);
+                clearError("purchaseDate");
+              }}
             />
             <FormButton
               label={saving ? "Salvando insumo..." : "Salvar insumo"}

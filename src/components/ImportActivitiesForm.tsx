@@ -1,24 +1,34 @@
 import { randomUUID } from "expo-crypto";
+import { usePreventRemove } from "expo-router";
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ActivityIndicator, Checkbox, Text } from "react-native-paper";
 import type { Plan } from "../domain/plan";
 import { getCurrentRevision, type Plot } from "../domain/plot";
-import type { ImportPlotActivitiesCommand } from "../repositories/plotActivityRepository";
+import type {
+  ImportPlotActivitiesCommand,
+  plotActivityRepository,
+} from "../repositories/plotActivityRepository";
 import { tokens } from "../theme/theme";
 import { DateField } from "./DateField";
+import { DiscardChangesModal } from "./DiscardChangesModal";
 import { FormButton } from "./FormControls";
 import { FieldModal, SelectField } from "./SelectField";
 
 type Draft = { selected: boolean; date?: string };
 type ImportError = { message: string; refreshSelection?: boolean };
+type ImportReceipt = ReturnType<typeof plotActivityRepository.importFromPlan>;
+type ImportResult =
+  | { status: "imported"; receipt: ImportReceipt }
+  | { status: "error"; error: ImportError };
 
 type Props = {
   plans: Plan[];
   plots: Plot[];
   initialPlanId?: string;
   initialPlotId?: string;
-  onImport: (command: ImportPlotActivitiesCommand) => ImportError | undefined;
+  onImport: (command: ImportPlotActivitiesCommand) => ImportResult;
+  onImported: (receipt: ImportReceipt) => void;
   onReload: () => void;
 };
 
@@ -28,6 +38,7 @@ export function ImportActivitiesForm({
   initialPlanId,
   initialPlotId,
   onImport,
+  onImported,
   onReload,
 }: Props) {
   const [planId, setPlanId] = useState(initialPlanId);
@@ -35,8 +46,11 @@ export function ImportActivitiesForm({
   const [draft, setDraft] = useState<Record<string, Draft>>({});
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<ImportError>();
+  const [discardVisible, setDiscardVisible] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const operationId = useRef<string | undefined>(undefined);
   const saveLock = useRef(false);
+  const pendingRemoval = useRef<(() => void) | null>(null);
   const pendingImport = useRef<Omit<ImportPlotActivitiesCommand, "id"> | null>(
     null,
   );
@@ -47,6 +61,21 @@ export function ImportActivitiesForm({
     model,
     entry: draft[model.id] ?? { selected: true, date: model.plannedDate },
   }));
+  // Campos preenchidos pela origem e ajustes revertidos não contam como edições.
+  const hasChanges =
+    planId !== initialPlanId ||
+    plotId !== initialPlotId ||
+    rows.some(
+      ({ model, entry }) => !entry.selected || entry.date !== model.plannedDate,
+    );
+  const disablePrevention = usePreventRemove(
+    (hasChanges || saving) && !leaving,
+    ({ repeat }) => {
+      if (saveLock.current) return;
+      pendingRemoval.current = repeat;
+      setDiscardVisible(true);
+    },
+  );
   const selected = rows.filter(({ entry }) => entry.selected);
   const missing = selected.filter(({ entry }) => !entry.date).length;
   const valid = selected.length > 0 && missing === 0;
@@ -87,19 +116,43 @@ export function ImportActivitiesForm({
     if (!command) return;
     // Aguarda o modal aparecer antes da escrita síncrona. A repetição usa o mesmo ID.
     pendingImport.current = null;
+    let result: ImportResult;
     try {
       const id = (operationId.current ??= randomUUID());
-      const error = onImport({ ...command, id });
-      if (!error) return;
-      setFeedback(error);
+      result = onImport({ ...command, id });
     } catch {
-      setFeedback({
-        message: "Não foi possível importar as atividades. Tente novamente.",
-      });
+      result = {
+        status: "error",
+        error: {
+          message: "Não foi possível importar as atividades. Tente novamente.",
+        },
+      };
     } finally {
       setSaving(false);
     }
-    saveLock.current = false;
+    if (result.status === "error") {
+      setFeedback(result.error);
+      saveLock.current = false;
+      return;
+    }
+    // Com a gravação concluída, libera apenas a saída para o Calendário.
+    setLeaving(true);
+    disablePrevention();
+    onImported(result.receipt);
+  }
+
+  function closeDiscard() {
+    pendingRemoval.current = null;
+    setDiscardVisible(false);
+  }
+
+  function discardChanges() {
+    const repeat = pendingRemoval.current;
+    if (!repeat) return;
+    closeDiscard();
+    setLeaving(true);
+    // Retoma a ação original para voltar à tela pela qual a importação foi aberta.
+    repeat();
   }
 
   const planSelect = (
@@ -145,6 +198,12 @@ export function ImportActivitiesForm({
 
   return (
     <>
+      <DiscardChangesModal
+        visible={discardVisible}
+        confirmLabel="Descartar ajustes"
+        onContinue={closeDiscard}
+        onDiscard={discardChanges}
+      />
       {initialPlotId ? [plotSelect, planSelect] : [planSelect, plotSelect]}
       {plans.length === 0 && <Text>Você ainda não tem planos de manejo.</Text>}
       {plots.length === 0 && (
@@ -210,7 +269,7 @@ export function ImportActivitiesForm({
         </View>
       )}
       {plan && plot && (
-        <View style={styles.section}>
+        <View style={styles.card}>
           <Text variant="titleMedium" accessibilityRole="header">
             Confirmar importação
           </Text>

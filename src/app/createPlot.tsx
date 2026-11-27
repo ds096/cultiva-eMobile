@@ -220,7 +220,6 @@ export default function CreatePlotScreen() {
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
       <DiscardChangesModal
         visible={discardVisible}
-        message="O talhão ainda não foi salvo."
         onContinue={() => {
           pendingRemoval.current = null;
           setDiscardVisible(false);

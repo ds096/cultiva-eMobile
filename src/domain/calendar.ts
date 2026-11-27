@@ -59,7 +59,9 @@ function activityDay(activity: CalendarActivity) {
   );
 }
 
-export function getCalendarMonth<T extends CalendarActivity>(
+export function getCalendarMonth<
+  T extends CalendarActivity & { plotName?: string },
+>(
   month: string,
   activities: readonly T[],
   localDay: string,
@@ -67,11 +69,12 @@ export function getCalendarMonth<T extends CalendarActivity>(
 ) {
   const { firstWeekday, dates } = getMonthDays(month);
   const byDay = new Map<string, T[]>();
-  const pending: { activity: T; date: string }[] = [];
-  const completed: { activity: T; date: string }[] = [];
+  const selected: { activity: T; date: string }[] = [];
+  const inMonthPending: typeof selected = [];
+  const overdueOtherMonths: typeof selected = [];
 
   for (const activity of activities) {
-    if (activity.status === "cancelled") continue;
+    if (activity.status !== "open") continue;
     const date = activityDay(activity);
     if (!date) continue;
     const inMonth = date.startsWith(month + "-");
@@ -80,23 +83,26 @@ export function getCalendarMonth<T extends CalendarActivity>(
       entries.push(activity);
       byDay.set(date, entries);
     }
-    if (activity.status === "completed") {
-      if (inMonth) completed.push({ activity, date });
-    } else if (
-      inMonth ||
-      getPlotActivityStatus(activity, localDay) === "Atrasada"
-    ) {
-      // Atrasos aparecem em qualquer mês, mas só marcam a própria data.
-      pending.push({ activity, date });
-    }
+    // Cada atividade pertence a um único grupo, mesmo quando está atrasada.
+    if (inMonth && date === selectedDate) selected.push({ activity, date });
+    else if (inMonth) inMonthPending.push({ activity, date });
+    else if (getPlotActivityStatus(activity, localDay) === "Atrasada")
+      overdueOtherMonths.push({ activity, date });
   }
 
-  function order(entries: typeof pending) {
+  function order(entries: typeof selected) {
     return entries
       .sort(
         (a, b) =>
-          Number(b.date === selectedDate) - Number(a.date === selectedDate) ||
           a.date.localeCompare(b.date) ||
+          (a.activity.plotName ?? "").localeCompare(
+            b.activity.plotName ?? "",
+            "pt-BR",
+            { sensitivity: "base" },
+          ) ||
+          a.activity.category.localeCompare(b.activity.category, "pt-BR", {
+            sensitivity: "base",
+          }) ||
           a.activity.id.localeCompare(b.activity.id),
       )
       .map(({ activity }) => activity);
@@ -114,7 +120,8 @@ export function getCalendarMonth<T extends CalendarActivity>(
   return {
     firstWeekday,
     days,
-    pendingActivities: order(pending),
-    completedActivities: order(completed),
+    selectedActivities: order(selected),
+    monthActivities: order(inMonthPending),
+    overdueActivities: order(overdueOtherMonths),
   };
 }

@@ -9,7 +9,7 @@ type Props = {
   title?: string;
   continueLabel?: string;
   confirmLabel?: string;
-  message: string;
+  message?: string;
   onContinue: () => void;
   onDiscard: () => void;
 };
@@ -43,7 +43,7 @@ export function DiscardChangesModal({
             <Text variant="titleLarge" accessibilityRole="header">
               {title}
             </Text>
-            <Text variant="bodyLarge">{message}</Text>
+            {message && <Text variant="bodyLarge">{message}</Text>}
             <FormButton label={continueLabel} onPress={onContinue} />
             <FormButton
               label={confirmLabel}

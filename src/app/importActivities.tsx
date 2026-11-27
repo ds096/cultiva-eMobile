@@ -47,19 +47,31 @@ export default function ImportActivitiesScreen() {
 
   function importActivities(command: ImportPlotActivitiesCommand) {
     if (!email) {
-      return { message: "Selecione um perfil para importar as atividades." };
+      return {
+        status: "error" as const,
+        error: { message: "Selecione um perfil para importar as atividades." },
+      };
     }
-    let receipt;
     try {
-      receipt = plotActivityRepository.importFromPlan(email, command);
+      const receipt = plotActivityRepository.importFromPlan(email, command);
+      return { status: "imported" as const, receipt };
     } catch (error) {
-      return error instanceof PlotActivityImportError
-        ? { message: error.message, refreshSelection: true }
-        : {
-            message:
-              "Não foi possível importar as atividades. Tente novamente.",
-          };
+      return {
+        status: "error" as const,
+        error:
+          error instanceof PlotActivityImportError
+            ? { message: error.message, refreshSelection: true }
+            : {
+                message:
+                  "Não foi possível importar as atividades. Tente novamente.",
+              },
+      };
     }
+  }
+
+  function openCalendar(
+    receipt: ReturnType<typeof plotActivityRepository.importFromPlan>,
+  ) {
     const plot =
       data.status === "ready"
         ? data.plots.find(({ id }) => id === receipt.plotId)
@@ -102,6 +114,7 @@ export default function ImportActivitiesScreen() {
             initialPlanId={planId}
             initialPlotId={plotId}
             onImport={importActivities}
+            onImported={openCalendar}
             onReload={load}
           />
         ) : (

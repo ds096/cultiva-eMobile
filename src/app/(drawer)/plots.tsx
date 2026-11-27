@@ -101,7 +101,9 @@ export default function PlotsScreen() {
           />
         )}
         ListEmptyComponent={
-          <Text>Você ainda não possui talhões cadastrados.</Text>
+          <Text style={styles.empty}>
+            Você ainda não possui talhões cadastrados.
+          </Text>
         }
       />
     </SafeAreaView>
@@ -114,6 +116,7 @@ const styles = StyleSheet.create({
     gap: tokens.space.md,
   },
 
+  empty: { textAlign: "center" },
   createButton: {
     borderRadius: tokens.radius.card,
   },

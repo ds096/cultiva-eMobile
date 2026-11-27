@@ -54,6 +54,8 @@ const { planRepository } = require("../src/repositories/planRepository.ts");
 const { plotRepository } = require("../src/repositories/plotRepository.ts");
 const { getPlotActivityStatus } = require("../src/domain/plotActivity.ts");
 const { getCalendarMonth } = require("../src/domain/calendar.ts");
+const { calculateSupplyCost, calculateLaunchCosts } = require("../src/domain/activityCost.ts");
+const { supplyRepository } = require("../src/repositories/supplyRepository.ts");
 const { localCalendarDay } = require("../src/utilities/activityDateInput.ts");
 Module._load = originalLoad;
 
@@ -267,7 +269,7 @@ test("lê a versão 1 sem regravar e mantém a origem e os recibos na próxima e
   assert.equal(planned.origin, undefined);
   assert.equal(planned.plannedDate, "2026-11-25T00:00:00.000Z");
   const updated = storedActivities(email);
-  assert.equal(updated.schemaVersion, 3);
+  assert.equal(updated.schemaVersion, 4);
   assert.equal(updated.activities[0].plannedDate, "2026-11-20T00:00:00.000Z");
   assert.equal(updated.activities[0].estimatedDurationDays, 3);
   assert.equal(updated.activities[0].name, "Título legado");
@@ -332,7 +334,7 @@ test("lança uma atividade planejada uma vez, preserva a previsão e isola os pe
     [calendarActivity],
     localCalendarDay(new Date()),
   );
-  assert.deepEqual(february.days[27].activities, [calendarActivity]);
+  assert.deepEqual(february.days[27].activities, []);
   assert.deepEqual(february.days[28].activities, []);
 
   // A primeira versão do lançamento local ainda não gravava o instante de criação.
@@ -392,11 +394,10 @@ test("o avulso aparece no dia realizado e falhas de escrita não criam duplicata
   const activities = repo.listForCalendar(email);
   const localDay = localCalendarDay(new Date());
   const february = getCalendarMonth("2024-02", activities, localDay);
-  assert.deepEqual(february.completedActivities, activities);
-  assert.deepEqual(february.days[28].activities, activities);
+  assert.deepEqual(february.days[28].activities, []);
   assert.equal(activities[0].notes, "No fim da tarde");
   assert.deepEqual(
-    getCalendarMonth("2024-03", activities, localDay).completedActivities,
+    getCalendarMonth("2024-03", activities, localDay).overdueActivities,
     [],
   );
 });
@@ -467,15 +468,75 @@ test("calendário prioriza o dia selecionado, mantém atrasos e marca só pendê
   ];
   const month = getCalendarMonth("2026-11", rows, "2026-12-26", "2026-11-26");
   const ids = (items) => items.map(({ id }) => id);
-  assert.deepEqual(ids(month.pendingActivities), [
-    "selecionada", "atrasada-anterior", "dia-25", "atrasada-posterior",
-  ]);
-  assert.deepEqual(ids(month.completedActivities), [
-    "concluida-selecionada", "concluida-dia-25", "dia-so-concluido",
-  ]);
+  assert.deepEqual(ids(month.selectedActivities), ["selecionada"]);
+  assert.deepEqual(ids(month.monthActivities), ["dia-25"]);
+  assert.deepEqual(ids(month.overdueActivities), ["atrasada-anterior", "atrasada-posterior"]);
   assert.equal(month.days[24].date, "2026-11-25");
   assert.equal(month.days[25].date, "2026-11-26");
   assert.equal(month.days[25].pendingCount, 1);
   assert.equal(month.days[26].pendingCount, 0);
-  assert.deepEqual(ids(month.days[26].activities), ["dia-so-concluido"]);
+  assert.deepEqual(ids(month.days[26].activities), []);
+  const withoutSelection = getCalendarMonth("2026-11", rows, "2026-11-26");
+  assert.deepEqual(ids(withoutSelection.selectedActivities), []);
+  assert.deepEqual(ids(withoutSelection.monthActivities), ["dia-25", "selecionada"]);
+  assert.deepEqual(ids(withoutSelection.overdueActivities), ["atrasada-anterior"]);
+});
+
+test("calendário desempata atividades da mesma data por talhão, categoria e id", () => {
+  const rows = [
+    { id: "z", plotName: "Sul", category: "Irrigação" },
+    { id: "b", plotName: "Norte", category: "Poda e manejo das plantas" },
+    { id: "c", plotName: "Norte", category: "Irrigação" },
+    { id: "a", plotName: "Norte", category: "Irrigação" },
+  ].map((row) => ({ ...row, plotId: "talhao", status: "open", plannedDate: "2026-11-26" }));
+  const result = getCalendarMonth("2026-11", rows, "2026-11-26", "2026-11-26");
+  assert.deepEqual(result.selectedActivities.map(({ id }) => id), ["a", "c", "b", "z"]);
+  assert.deepEqual(result.monthActivities, []);
+  assert.deepEqual(result.overdueActivities, []);
+});
+
+test("custos usam precisão decimal e arredondam cada insumo antes da soma", () => {
+  assert.equal(calculateSupplyCost("3", "0.01", "1.5"), "0.01");
+  assert.equal(calculateSupplyCost("10", "100", "2"), "20.00");
+  assert.equal(calculateSupplyCost("0.01", "12345678901234567890.01", "0.02"), "24691357802469135780.02");
+  assert.equal(calculateSupplyCost("1", "1", "0"), "0.00");
+  assert.deepEqual(calculateLaunchCosts(undefined, []), { supplies: [], total: "0.00" });
+});
+
+test("lançamento preserva custos e insumos após mudanças de situação e repetição", () => {
+  const email = "custos@example.com";
+  const { plot } = setup(email);
+  const supply = supplyRepository.create(email, { name: "Adubo", quantity: "3", unit: "kg", totalCost: "0.01", purchaseDate: "2026-01-01" });
+  const command = { id: "custos-1", kind: "standalone", plotId: plot.id, category: "Irrigação", executionDate: localCalendarDay(new Date()), laborCost: "2,50", supplies: [{ supplyId: supply.id, quantity: "1,5" }] };
+  const launch = repo.launch(email, command);
+  assert.equal(launch.costs.total, "2.51");
+  assert.equal(launch.costs.supplies[0].cost, "0.01");
+  supplyRepository.markExhausted(email, supply.id);
+  assert.deepEqual(repo.launch(email, command), launch);
+  assert.equal(storedActivities(email).launches[0].costs.supplies[0].name, "Adubo");
+  assert.throws(() => repo.launch(email, { ...command, id: "custos-2" }), /não está disponível/);
+  assert.throws(() => repo.launch("outro-perfil@example.com", { ...command, id: "custos-3" }));
+});
+
+test("lançamento soma insumos, rejeita duplicatas e preserva dados antigos", () => {
+  const email = "custos-multiplos@example.com";
+  const { plot } = setup(email);
+  const first = supplyRepository.create(email, { name: "A", quantity: "2", unit: "kg", totalCost: "0.01", purchaseDate: "2026-01-01" });
+  const second = supplyRepository.create(email, { name: "B", quantity: "2", unit: "L", totalCost: "0.01", purchaseDate: "2026-01-01" });
+  const base = { kind: "standalone", plotId: plot.id, category: "Irrigação", executionDate: localCalendarDay(new Date()) };
+  const choice = { supplyId: first.id, quantity: "1" };
+  assert.throws(() => repo.launch(email, { ...base, id: "duplicado", supplies: [choice, choice] }), /inválido/);
+  assert.deepEqual(repo.listByProfile(email), []);
+  const saved = repo.launch(email, { ...base, id: "multiplos", supplies: [choice, { supplyId: second.id, quantity: "1" }] });
+  assert.equal(saved.costs.total, "0.02");
+  const zero = repo.launch(email, { ...base, id: "zero", supplies: [{ supplyId: first.id, quantity: "0" }] });
+  assert.equal(zero.costs.supplies[0].quantity, "0");
+  assert.equal(zero.costs.total, "0.00");
+  const document = storedActivities(email);
+  document.schemaVersion = 3;
+  delete document.launches[0].costs;
+  stores.get(activityStore).set(`plot-activities:${encodeURIComponent(email)}`, JSON.stringify(document));
+  assert.equal(repo.listByProfile(email).length, 2);
+  assert.equal(repo.launch(email, { ...base, id: "multiplos" }).costs, undefined);
+  assert.equal(storedActivities(email).schemaVersion, 3);
 });

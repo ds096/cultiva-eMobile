@@ -1,6 +1,6 @@
 import * as Crypto from "expo-crypto";
 import { createMMKV } from "react-native-mmkv";
-import { normalizeSupplyInput } from "../domain/supply";
+import { normalizeStoredSupplyInput, normalizeSupplyInput } from "../domain/supply";
 import type { Supply, SupplyInput } from "../domain/supply";
 import { normalizeEmail } from "../utilities/email";
 
@@ -34,12 +34,13 @@ function readSupply(value: unknown, email: string): Supply {
   ) {
     throw new Error("Insumo armazenado inválido.");
   }
-  const input = normalizeSupplyInput(value as unknown as SupplyInput);
+  const input = normalizeStoredSupplyInput(value as unknown as Supply);
   if (
     input.name !== value.name ||
     input.quantity !== value.quantity ||
     input.totalCost !== value.totalCost ||
-    input.notes !== value.notes
+    input.notes !== value.notes ||
+    input.purchaseDate !== value.purchaseDate
   ) {
     throw new Error("Insumo armazenado não está no formato esperado.");
   }
@@ -56,7 +57,7 @@ function save(email: string, supplies: Supply[]): void {
   try {
     getStorage().set(
       profileKey(email),
-      JSON.stringify({ schemaVersion: 2, supplies }),
+      JSON.stringify({ schemaVersion: 3, supplies }),
     );
   } catch {
     throw new Error("Não foi possível salvar os insumos.");
@@ -98,7 +99,7 @@ export const supplyRepository = {
     }
     if (
       !isRecord(document) ||
-      (document.schemaVersion !== 1 && document.schemaVersion !== 2) ||
+      (document.schemaVersion !== 1 && document.schemaVersion !== 2 && document.schemaVersion !== 3) ||
       !Array.isArray(document.supplies)
     ) {
       throw new Error("Documento de insumos inválido ou versão não suportada.");
@@ -110,7 +111,7 @@ export const supplyRepository = {
       throw new Error("IDs de insumos duplicados.");
     }
     // Migra somente depois de validar todo o documento; falhas de escrita são explícitas.
-    if (document.schemaVersion === 1) {
+    if (document.schemaVersion !== 3) {
       try {
         save(email, supplies);
       } catch {

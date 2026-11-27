@@ -91,7 +91,7 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 - A edição e a exclusão de atividades planejadas, inclusive importadas, seguem previstas.
 - Uma atividade pendente fica em aberto durante o dia previsto e aparece como atrasada a partir do dia local seguinte. Um lançamento a conclui. Cancelar após confirmação preserva a atividade, impede lançamento e a remove das listas de planejamento e do calendário.
 - O seletor compartilhado abre ao tocar no campo e permite navegar por mês e ano. Em espaços estreitos ou com fonte ampliada, os dias do mês aparecem em uma lista visual.
-- Os documentos locais de planos e atividades usam a versão 3 nas mesmas chaves por perfil. A leitura dos formatos anteriores usa a data inicial como data única, preserva os campos antigos e usa a categoria Outros se não houver categoria registrada.
+- Os documentos locais de planos usam a versão 3 e os de atividades usam a versão 4, nas mesmas chaves por perfil. A leitura dos formatos anteriores usa a data inicial como data única, preserva os campos antigos e usa a categoria Outros se não houver categoria registrada. Lançamentos anteriores não recebem custos inventados; a próxima gravação conserva seus dados no formato atual.
 - Datas planejadas e de execução são datas de calendário; instantes de auditoria e sincronização são conceitos separados para evitar mudança de dia por fuso horário.
 - A regra para excluir atividade que possui lançamento está pendente. Não apagar lançamento ou histórico em cascata.
 - Repetir tecnicamente uma importação não pode duplicar atividades. Nova importação intencional deve ser distinguida de reenvio.
@@ -99,7 +99,7 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 ### Lançamentos
 
 - Uma atividade admite somente um lançamento, inclusive com duplo toque, reenvios ou requisições simultâneas do mesmo celular. Registrar a execução conclui a atividade.
-- No fluxo local, data de execução até hoje e observações opcionais. Talhão e categoria são somente leitura ao lançar uma atividade planejada e selecionáveis no lançamento avulso. Insumos, quantidades, custos e fotos são previstos para etapas posteriores.
+- No fluxo local, data de execução até hoje, custo de mão de obra e insumos opcionais. O formulário de lançamento não solicita observações; observações de lançamentos anteriores são preservadas. Talhão e categoria são somente leitura ao lançar uma atividade planejada e selecionáveis no lançamento avulso. Fotos são previstas para etapa posterior.
 - Nem todo lançamento utiliza insumos, fotos ou gastos. Não tornar todos os campos obrigatórios sem regra definida.
 - O formulário pode ser ajustado antes de salvar. Eventual rascunho não é lançamento salvo e não está automaticamente incluído no escopo.
 - Após salvamento local, o lançamento é imutável, mesmo antes da sincronização. Não criar tela, ação, caso de uso ou endpoint para editar seus dados de negócio.
@@ -111,17 +111,18 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 
 - Cadastrar identificação, quantidade, unidade de medida e custo total da aquisição. Cada nova aquisição é um novo cadastro.
 - Não implementar baixa automática, saldo disponível ou bloqueio por estoque calculado.
+- A data da compra aceita datas futuras. Registros anteriores sem essa informação exibem “Data de compra não informada”; observações antigas são preservadas.
 - O produtor pode marcar manualmente o insumo como esgotado ou disponível; enquanto esgotado, ele deixa de estar disponível para novas utilizações.
 - Manter insumos esgotados e seus valores nos lançamentos anteriores, sem modificar o histórico.
-- Quantidade cadastrada maior que zero; quantidades utilizadas positivas; custos não negativos; unidades compatíveis.
-- Cadastro local de aquisição: nome obrigatório, observação opcional, unidades `kg`, `g`, `L`, `mL` e `un.`, quantidade e custo total como strings decimais com até duas casas, normalizadas com ponto. A interface permite cadastrar, listar e alterar a situação após confirmação; o repositório preserva seus dados por perfil. Os cálculos ainda não estão implementados.
+- Quantidade cadastrada maior que zero; quantidades utilizadas não negativas; custos não negativos; unidades compatíveis.
+- Cadastro local de aquisição: nome e data da compra obrigatórios para novos cadastros, unidades `kg`, `g`, `L`, `mL` e `un.`, quantidade e custo total como strings decimais com até duas casas, normalizadas com ponto. A interface permite cadastrar, listar e alterar a situação após confirmação; o repositório preserva seus dados por perfil.
 - Não presumir conversão automática entre unidades incompatíveis.
-- Definir precisão, normalização, cálculos, arredondamento e representação de valores ausentes antes de implementar cálculos. A política detalhada mencionada no material anterior não foi fornecida integralmente nesta conversa.
+- No lançamento, usar a unidade cadastrada e quantidade não negativa com até duas casas; quantidade deixada em branco é registrada como zero. O custo proporcional de cada aquisição é arredondado para centavos, metade para cima; a soma desses valores com mão de obra opcional forma o total. Mão de obra não informada permanece distinta de valor informado. Cada lançamento preserva os dados e valores usados, sem baixa de estoque.
 
 ### Calendário e lembretes
 
 - Ambos fazem parte da versão planejada. Construir consulta do planejamento no calendário e notificações locais na etapa local.
-- O calendário mostra as pendências do dia selecionado primeiro, as demais pendências do mês e os atrasos de outros meses. As concluídas do mês ficam no fim. O marcador de uma data indica a presença de pendência.
+- O calendário mostra apenas pendências: primeiro as do dia selecionado sob o título “Atividades do dia”, somente quando existirem, depois as demais atividades do mês e os atrasos de outros meses. Sem dia selecionado, mostra os dois últimos grupos. Em cada grupo, ordenar por data prevista, talhão e categoria; atividades futuras de outros meses aparecem ao navegar até eles. Informar quando toda a lista estiver sem pendências. O marcador de uma data indica a presença de pendência. Concluídas e canceladas não aparecem na agenda.
 - Horários, antecedência, repetição e reagendamento de lembretes permanecem a definir.
 - Tratar ausência ou revogação de permissão e falhas de agendamento sem impedir salvar os registros. O comportamento específico será acordado no módulo.
 - Não concluir, alterar ou excluir atividades apenas porque um lembrete foi exibido.
@@ -143,7 +144,7 @@ O [GUIA.md](GUIA.md) organiza os módulos e registra o histórico de aprendizage
 | Pendência | Definir antes de |
 | --- | --- |
 | Campos adicionais de insumos e regras de lembretes | Definir antes de ampliar os respectivos formulários e funcionalidades. |
-| Política decimal de custos e unidades | Implementar cálculos e lançamentos. |
+| Política decimal geral além dos custos locais acordados | Implementar outros cálculos e contratos remotos. |
 | Exclusão de atividade com lançamento | Disponibilizar essa operação. |
 | Calendário e regras de lembretes | Implementar essas funcionalidades. |
 | Limites e política de arquivos e fotos | Implementar captura e persistência de fotos. |

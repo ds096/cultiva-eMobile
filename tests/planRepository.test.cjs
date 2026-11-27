@@ -1,4 +1,4 @@
-// Testa o contrato sem acessar dados reais nem exigir o módulo nativo no Node.
+﻿// Testa o contrato sem acessar dados reais nem exigir o mÃ³dulo nativo no Node.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
@@ -38,15 +38,15 @@ test('valida dias, bissextos e anos extremos sem deslocar a data', () => {
   assert.equal(ACTIVITY_CATEGORIES.length, 8);
 });
 
-test('criação conjunta valida antes de uma escrita e preserva operações existentes', () => {
+test('criaÃ§Ã£o conjunta valida antes de uma escrita e preserva operaÃ§Ãµes existentes', () => {
   const email = ' TESTE@example.com ';
   const input = { name: ' Manejo ', description: ' teste ' };
   const before = writes;
-  // @ts-expect-error: simula dados não tipados para exercitar a validação do repositório.
-  assert.throws(() => repo.createWithActivities(email, input, [{ category: 'Irrigação' }, { category: ' ' }]));
+  // @ts-expect-error: simula dados nÃ£o tipados para exercitar a validaÃ§Ã£o do repositÃ³rio.
+  assert.throws(() => repo.createWithActivities(email, input, [{ category: 'IrrigaÃ§Ã£o' }, { category: ' ' }]));
   assert.equal(writes, before);
   assert.deepEqual(repo.list(email), []);
-  // @ts-expect-error: simula dados não tipados para exercitar a validação do repositório.
+  // @ts-expect-error: simula dados nÃ£o tipados para exercitar a validaÃ§Ã£o do repositÃ³rio.
   const plan = repo.createWithActivities(email, input, [{ category: ' Poda e manejo das plantas ', plannedDate: '2026-11-10' }]);
   assert.equal(writes, before + 1);
   assert.equal(plan.activities[0].category, 'Poda e manejo das plantas');
@@ -55,21 +55,21 @@ test('criação conjunta valida antes de uma escrita e preserva operações exis
   assert.deepEqual(repo.getById(email, plan.id), plan);
   assert.deepEqual(repo.list('outro@example.com'), []);
   assert.throws(() => repo.createWithActivities(email, input, []));
-  // @ts-expect-error: simula dados não tipados para exercitar a validação do repositório.
+  // @ts-expect-error: simula dados nÃ£o tipados para exercitar a validaÃ§Ã£o do repositÃ³rio.
   assert.throws(() => repo.createWithActivities(email, { name: 'Outro' }, [{ category: 'Personalizada' }]));
   assert.equal(writes, before + 1);
   const empty = repo.create(email, { name: 'Vazio' });
   assert.deepEqual(empty.activities, []);
   const updated = repo.update(email, plan.id, { name: 'Alterado' });
   assert.deepEqual(updated.activities, plan.activities);
-  const activity = repo.addActivity(email, plan.id, { category: 'Colheita e pós-colheita' });
+  const activity = repo.addActivity(email, plan.id, { category: 'Colheita e pÃ³s-colheita' });
   repo.updateActivity(email, plan.id, activity.id, { category: 'Plantio e replantio' });
   repo.removeActivity(email, plan.id, activity.id);
   repo.remove(email, empty.id);
   assert.equal(repo.list(email).length, 1);
 });
 
-test('migra datas antigas somente após validar todo o documento', () => {
+test('migra datas antigas somente apÃ³s validar todo o documento', () => {
   const email = 'migracao@example.com';
   const key = 'plans:migracao%40example.com';
   const document = { schemaVersion: 1, plans: [{ id: 'p1', profileEmail: email, name: 'Plano', createdAt: '2026-01-01T00:00:00.000Z', activities: [{ id: 'a1', name: 'Poda', notify: false, plannedStartDate: '2026-11-10', estimatedDurationDays: 3, description: 'Depois da colheita' }] }] };
@@ -95,11 +95,11 @@ test('migra datas antigas somente após validar todo o documento', () => {
   assert.equal(values.get(key), original);
 });
 
-test('falhas de leitura ou escrita não substituem o documento salvo', () => {
+test('falhas de leitura ou escrita nÃ£o substituem o documento salvo', () => {
   const key = 'plans:falha%40example.com';
-  values.set(key, '{inválido');
+  values.set(key, '{invÃ¡lido');
   assert.throws(() => repo.createWithActivities('falha@example.com', { name: 'X' }, []));
-  assert.equal(values.get(key), '{inválido');
+  assert.equal(values.get(key), '{invÃ¡lido');
   const email = 'teste@example.com';
   const existing = values.get('plans:teste%40example.com');
   failWrite = true;
@@ -107,3 +107,22 @@ test('falhas de leitura ou escrita não substituem o documento salvo', () => {
   finally { failWrite = false; }
   assert.equal(values.get('plans:teste%40example.com'), existing);
 });
+
+
+test('preserva a preferÃªncia de notificaÃ§Ã£o de cada atividade', () => {
+  const email = 'notificacoes@example.com';
+  const plan = repo.createWithActivities(email, { name: 'PreferÃªncias' }, [
+    { category: ACTIVITY_CATEGORIES[0], notify: true },
+    { category: ACTIVITY_CATEGORIES[1], notify: false },
+    { category: ACTIVITY_CATEGORIES[2] },
+  ]);
+  const stored = repo.getById(email, plan.id);
+  if (!stored) throw new Error("Plano n\u00e3o encontrado");
+  assert.deepEqual(stored.activities.map(a => a.notify), [true, false, undefined]);
+  // Entradas externas invÃ¡lidas nÃ£o devem sobrescrever dados jÃ¡ salvos.
+  const before = values.get('plans:notificacoes%40example.com');
+  // @ts-expect-error: simula uma entrada externa com tipo invÃ¡lido.
+  assert.throws(() => repo.createWithActivities(email, { name: 'InvÃ¡lido' }, [{ category: ACTIVITY_CATEGORIES[0], notify: 'sim' }]));
+  assert.equal(values.get('plans:notificacoes%40example.com'), before);
+});
+

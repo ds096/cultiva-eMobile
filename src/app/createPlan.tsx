@@ -8,7 +8,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { Text } from "react-native-paper";
+import { Switch, Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, usePreventRemove } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -29,12 +29,11 @@ import {
 import { theme, tokens } from "../theme/theme";
 import { DiscardChangesModal } from "../components/DiscardChangesModal";
 import { formatDate } from "../utilities/activityDateInput";
-import { DateField } from "../components/DateField";
 import { SelectField } from "../components/SelectField";
 
 const emptyActivity = {
-  plannedDate: undefined as string | undefined,
   notes: "",
+  notify: true,
   category: undefined as ActivityCategory | undefined,
 };
 const categories = ACTIVITY_CATEGORIES.map((label) => ({
@@ -63,8 +62,8 @@ export default function CreatePlanScreen() {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const descriptionRef = useRef<FormInput>(null);
   // Detecta campos preenchidos para evitar perder uma atividade não adicionada.
-  const hasPendingActivity = Object.values(activity).some((value) =>
-    Boolean(value?.trim()),
+  const hasPendingActivity = Boolean(
+    activity.category || activity.notes.trim() || activity.notify !== emptyActivity.notify,
   );
   const dirty = Boolean(
     name || description || activities.length || hasPendingActivity,
@@ -174,7 +173,6 @@ export default function CreatePlanScreen() {
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
       <DiscardChangesModal
         visible={discardVisible}
-        message="O plano ainda não foi salvo."
         onContinue={() => {
           pendingRemoval.current = null;
           setDiscardVisible(false);
@@ -275,13 +273,6 @@ export default function CreatePlanScreen() {
                 disabled={saving}
                 onChange={(value) => updateActivity("category", value)}
               />
-              <DateField
-                label="Data (opcional)"
-                value={activity.plannedDate}
-                disabled={saving}
-                onChange={(value) => updateActivity("plannedDate", value)}
-                onClear={() => updateActivity("plannedDate", undefined)}
-              />
               <FormField
                 id="activity-notes"
                 label="Observações (opcional)"
@@ -291,8 +282,20 @@ export default function CreatePlanScreen() {
                 returnKeyType="done"
                 submitBehavior="blurAndSubmit"
               />
+              <View style={styles.notificationField}>
+                <View style={styles.notificationText}>
+                  <Text variant="labelLarge">Receber notificação</Text>
+                </View>
+                <Switch
+                  value={activity.notify}
+                  onValueChange={(value) => updateActivity("notify", value)}
+                  disabled={saving}
+                  accessibilityLabel="Receber notificação para esta atividade"
+                />
+              </View>
               <FormButton
                 label="Adicionar atividade"
+                compact
                 variant="secondary"
                 onPress={handleAddActivity}
                 disabled={saving}
@@ -306,6 +309,7 @@ export default function CreatePlanScreen() {
                   {item.input.plannedDate && (
                     <Text>Data: {formatDate(item.input.plannedDate)}</Text>
                   )}
+                  <Text>Notificação: {item.input.notify ? "Sim" : "Não"}</Text>
                   {item.input.notes ? (
                     <Text variant="bodyLarge">
                       Observações: {item.input.notes}
@@ -363,6 +367,12 @@ const styles = StyleSheet.create({
     gap: tokens.space.sm,
   },
   sectionTitle: { flex: 1 },
+  notificationField: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: tokens.space.sm,
+  },
+  notificationText: { flex: 1, gap: tokens.space.xs },
   step: {
     color: tokens.color.primary,
     backgroundColor: tokens.color.surfaceMuted,
