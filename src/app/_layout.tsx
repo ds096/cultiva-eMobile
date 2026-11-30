@@ -49,9 +49,18 @@ function Navigation() {
           options={{ title: "Histórico do talhão" }}
         />
         <Stack.Screen
-          name="plan/[id]"
-          options={{ title: "Editar plano" }}
+          name="editLaunch/[id]"
+          options={{ title: "Editar lançamento" }}
         />
+        <Stack.Screen
+          name="plotRevenue/[id]"
+          options={{ title: "Lançar resultado" }}
+        />
+        <Stack.Screen
+          name="plotReport/[id]"
+          options={{ title: "Relatório do talhão" }}
+        />
+        <Stack.Screen name="plan/[id]" options={{ title: "Editar plano" }} />
         <Stack.Screen
           name="plotPlanning/[id]"
           options={{ title: "Planejamento do talhão" }}

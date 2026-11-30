@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { Button, Text } from "react-native-paper";
+import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { theme, tokens } from "../../theme/theme";
 import { PlanCard } from "../../components/PlanCard";
@@ -51,6 +52,7 @@ export default function PlansScreen() {
       <View style={styles.header}>
         <Button
           mode="contained"
+          icon={({ size, color }) => <MaterialDesignIcons name="plus" size={size} color={color} />}
           onPress={() => router.push("/createPlan")}
           style={styles.createButton}
           contentStyle={styles.createButtonContent}

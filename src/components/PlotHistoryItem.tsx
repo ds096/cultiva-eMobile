@@ -1,7 +1,7 @@
 import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
-import { Pressable, StyleSheet, View } from "react-native";
-import { Text } from "react-native-paper";
-import { calculateLaunchCosts, formatCost } from "../domain/activityCost";
+import { StyleSheet, View } from "react-native";
+import { Text, TouchableRipple } from "react-native-paper";
+import { formatCost } from "../domain/activityCost";
 import type { HistoryEntry } from "../domain/plotHistory";
 import { tokens } from "../theme/theme";
 import { formatDate } from "../utilities/activityDateInput";
@@ -15,81 +15,76 @@ export function PlotHistoryItem({
   last: boolean;
   onShowDetails: () => void;
 }) {
-  const { activity, launch, status, date } = entry;
-  const cancelled = status === "Cancelada";
-  const late = status === "Realizada em atraso";
+  const revenue = entry.kind === "revenue";
+  const cancelled = !revenue && entry.status === "Cancelada";
+  const late = !revenue && entry.status === "Realizada em atraso";
+  const title = revenue ? "Receita" : entry.activity.category;
+  const amount = revenue ? entry.revenue.amount : entry.launch?.costs?.total;
+  const value = amount === undefined ? "Não informado" : formatCost(amount);
+  const amountLabel = revenue
+    ? value
+    : cancelled
+      ? undefined
+      : `Custo total: ${value}`;
+  const status = revenue ? undefined : entry.status;
+  const date = entry.date
+    ? formatDate(entry.date)
+    : cancelled
+      ? "Data de cancelamento não informada"
+      : "Data de execução não informada";
+  const icon = revenue
+    ? "cash-plus"
+    : cancelled
+      ? "cancel"
+      : late
+        ? "clock-outline"
+        : "check-circle-outline";
   const color = cancelled
     ? tokens.color.textSecondary
     : late
       ? tokens.color.warning
       : tokens.color.success;
-  const icon = cancelled
-    ? "cancel"
-    : late
-      ? "clock-outline"
-      : "check-circle-outline";
-  const notes = launch?.notes;
-  const activityNotes = activity.notes ?? activity.description;
-  // Soma os custos preservados em centavos, sem usar ponto flutuante.
-  const supplyCost = calculateLaunchCosts(
-    undefined,
-    launch?.costs?.supplies ?? [],
-  ).total;
+
   return (
     <View style={styles.row}>
-      <View style={styles.rail}>
+      <View style={styles.rail} importantForAccessibility="no-hide-descendants">
         <MaterialDesignIcons
           name={icon}
           size={24}
           color={color}
-          accessible
-          accessibilityLabel={`Situação: ${status}`}
+          accessible={false}
         />
         {!last && <View style={styles.line} />}
       </View>
-      <View style={styles.card}>
-        <View style={styles.cardHeader}>
-          <Text variant="titleMedium" style={styles.cardTitle}>
-            {activity.category}
-          </Text>
-          <Pressable
-            onPress={onShowDetails}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver detalhes: ${activity.category}, ${status}`}
-            style={styles.detailsButton}
-          >
-            <MaterialDesignIcons
-              name="eye-outline"
-              size={24}
-              color={tokens.color.primary}
-              accessible={false}
-            />
-          </Pressable>
-        </View>
-        <Text>
-          {date
-            ? `${cancelled ? "Cancelada em" : "Realizada em"}: ${formatDate(date)}`
-            : cancelled
-              ? "Data de cancelamento não informada"
-              : "Data de execução não informada"}
-        </Text>
-        {activityNotes && <Text>Observação da atividade: {activityNotes}</Text>}
-        {notes && <Text>Observação do lançamento: {notes}</Text>}
-        {!cancelled && (
-          <View style={styles.costs}>
-            <Text variant="labelLarge">
-              Custo total: {formatCost(launch?.costs?.total ?? "0")}
-            </Text>
-            <Text>
-              Mão de obra: {formatCost(launch?.costs?.laborCost ?? "0")}
-            </Text>
-            <Text>Custo com insumos: {formatCost(supplyCost)}</Text>
-            {!launch?.costs && (
-              <Text>Custos não informados; considerados zero.</Text>
+      {/* O card inteiro é o alvo de toque e tem um único anúncio no TalkBack. */}
+      <TouchableRipple
+        onPress={onShowDetails}
+        accessibilityRole="button"
+        accessibilityLabel={[title, status, date, amountLabel]
+          .filter(Boolean)
+          .join(", ")}
+        accessibilityHint="Abre os detalhes do registro."
+        style={styles.card}
+      >
+        <View style={styles.cardContent}>
+          <View style={styles.summary}>
+            <Text variant="titleMedium">{title}</Text>
+            {status && (
+              <Text variant="labelLarge" style={{ color }}>
+                {status}
+              </Text>
             )}
+            <Text>{date}</Text>
+            {amountLabel && <Text variant="labelLarge">{amountLabel}</Text>}
           </View>
-        )}
-      </View>
+          <MaterialDesignIcons
+            name="chevron-right"
+            size={24}
+            color={tokens.color.primary}
+            accessible={false}
+          />
+        </View>
+      </TouchableRipple>
     </View>
   );
 }
@@ -106,30 +101,19 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     minWidth: 0,
-    padding: tokens.space.md,
     marginBottom: tokens.space.md,
-    gap: tokens.space.sm,
     backgroundColor: tokens.color.surface,
     borderColor: tokens.color.border,
     borderWidth: 1,
     borderRadius: tokens.radius.card,
+    overflow: "hidden",
   },
-  cardHeader: {
+  cardContent: {
     flexDirection: "row",
     alignItems: "center",
     gap: tokens.space.sm,
-  },
-  cardTitle: { flex: 1 },
-  detailsButton: {
-    width: tokens.size.touch,
     minHeight: tokens.size.touch,
-    alignItems: "center",
-    justifyContent: "center",
+    padding: tokens.space.md,
   },
-  costs: {
-    gap: tokens.space.sm,
-    borderTopWidth: 1,
-    borderTopColor: tokens.color.border,
-    paddingTop: tokens.space.sm,
-  },
+  summary: { flex: 1, minWidth: 0, gap: tokens.space.xs },
 });

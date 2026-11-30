@@ -97,7 +97,7 @@ Não colocar datas essenciais, custos ou ações principais em 12. Não desativa
 ### Cabeçalho e navegação
 
 - Telas de lista: título à esquerda e ação de adicionar à direita, quando aplicável.
-- Telas de criação e de edição autorizada: voltar, título e uma ação principal de salvar ao final do formulário. Lançamentos têm criação e consulta, sem tela ou ação de edição após salvar.
+- Telas de criação e de edição: voltar, título e uma ação principal de salvar ao final do formulário. A edição de lançamento é acessada pelos detalhes no histórico.
 - Ícones visuais de 24 dentro de alvos de toque de 48; adicionar descrição acessível.
 - Não duplicar uma mesma ação principal no cabeçalho e em um botão flutuante sem necessidade.
 - A entrega local usa as cinco áreas de navegação descritas na seção 11, mantendo os rótulos legíveis em telas estreitas e com fonte ampliada.
@@ -131,7 +131,7 @@ Não colocar datas essenciais, custos ou ações principais em 12. Não desativa
 ### Cards de atividade e histórico
 
 - Atividade: nome, período previsto e situação; custo somente quando houver informação aplicável.
-- Histórico: atividade executada, data, custo registrado e acesso à consulta do lançamento, sem botão “Editar”. Não permitir alterar dados ou fotos de lançamento salvo, mesmo pendente de envio.
+- Histórico: atividade executada, data, custo registrado e acesso aos detalhes. O modal oferece edição para lançamentos existentes e mantém suas versões anteriores.
 - Foto é conteúdo do produtor, não preenchimento obrigatório. Não inserir imagens fictícias em registros reais.
 - Diferenciar zero informado de valor ausente: `R$ 0,00` versus “Não informado”.
 - Não incluir situação “Iniciada”.

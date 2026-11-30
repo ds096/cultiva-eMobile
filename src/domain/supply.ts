@@ -22,7 +22,11 @@ export type Supply = StoredSupplyInput &
     profileEmail: string;
     createdAt: string;
     exhausted: boolean;
+    revisions?: readonly SupplyRevision[];
   }>;
+
+export type SupplyRevision = StoredSupplyInput &
+  Readonly<{ exhausted: boolean; savedAt: string }>;
 
 // Normaliza como texto para não perder precisão usando ponto flutuante.
 export function normalizeSupplyDecimal(
@@ -45,7 +49,9 @@ export function normalizeSupplyDecimal(
 }
 
 // Verifica campos obrigatórios antes de qualquer escrita no armazenamento.
-export function normalizeStoredSupplyInput(input: StoredSupplyInput): StoredSupplyInput {
+export function normalizeStoredSupplyInput(
+  input: StoredSupplyInput,
+): StoredSupplyInput {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     throw new Error("Insumo inválido.");
   }

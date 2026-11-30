@@ -90,6 +90,98 @@ function activityWrites() {
   return writes.filter((id) => id === activityStore).length;
 }
 
+test("edição usa custo atual do insumo esgotado e preserva revisão e repetição", () => {
+  const email = "editar-lancamento@example.com";
+  const plot = plotRepository.create(email, { name: "Sul", area: 1, crops: [{ name: "Café", quantity: 1 }] });
+  const supply = supplyRepository.create(email, { name: "Adubo", quantity: "10", unit: "kg", totalCost: "20", purchaseDate: "2026-01-01" });
+  repo.launch(email, { id: "launch-edit", kind: "standalone", plotId: plot.id, category: "Irrigação",
+    executionDate: localCalendarDay(new Date()), laborCost: "5", supplies: [{ supplyId: supply.id, quantity: "2" }] });
+  const old = repo.listHistory(email, plot.id)[0].launch;
+  supplyRepository.update(email, supply.id, { ...supply, totalCost: "200", exhausted: true });
+  const command = { plotId: plot.id, launchId: old.id, expected: old, operationId: "edit-1", category: "Outros",
+    executionDate: old.executionDate, laborCost: "7", supplies: [{ ...old.costs.supplies[0], quantity: "3,0" }] };
+  const updated = repo.updateLaunch(email, command);
+  assert.equal(updated.costs.total, "67.00");
+  assert.equal(updated.costs.supplies[0].acquiredCost, "200");
+  assert.equal(updated.revisions[0].costs.total, "9.00");
+  assert.equal(updated.revisions[0].category, "Irrigação");
+  assert.equal(repo.listHistory(email, plot.id)[0].activity.category, "Outros");
+  assert.equal(repo.updateLaunch(email, command).revisions.length, 1);
+  assert.throws(() => repo.updateLaunch(email, { ...command, operationId: "edit-2" }), /foi alterado/);
+  assert.throws(() => repo.updateLaunch("outro@example.com", command), /talhão/);
+  const retry = { ...command, expected: repo.listHistory(email, plot.id)[0].launch, operationId: "edit-retry", laborCost: "8" };
+  shouldFail = true;
+  assert.throws(() => repo.updateLaunch(email, retry), /Falha na gravação/);
+  shouldFail = false;
+  assert.equal(repo.listHistory(email, plot.id)[0].launch.revisions.length, 1);
+  failAfterCommit = true;
+  assert.throws(() => repo.updateLaunch(email, retry), /Confirmação perdida/);
+  failAfterCommit = false;
+  assert.equal(repo.updateLaunch(email, retry).revisions.length, 2);
+});
+
+test("edição exige confirmação para unidade alterada e preserva insumo ausente", () => {
+  const email = "unidade-edit@example.com";
+  const plot = plotRepository.create(email, { name: "Sul", area: 1, crops: [{ name: "Café", quantity: 1 }] });
+  const supply = supplyRepository.create(email, { name: "Adubo", quantity: "10", unit: "kg", totalCost: "20", purchaseDate: "2026-01-01" });
+  repo.launch(email, { id: "launch-unit", kind: "standalone", plotId: plot.id, category: "Irrigação",
+    executionDate: localCalendarDay(new Date()), supplies: [{ supplyId: supply.id, quantity: "2" }] });
+  const previous = repo.listHistory(email, plot.id)[0].launch;
+  supplyRepository.update(email, supply.id, { ...supply, unit: "g", quantity: "100", totalCost: "50", exhausted: true });
+  const command = { plotId: plot.id, launchId: previous.id, expected: previous, operationId: "unit-1",
+    category: "Irrigação", executionDate: previous.executionDate, supplies: previous.costs.supplies };
+  assert.throws(() => repo.updateLaunch(email, command), /Confirme a quantidade/);
+  const updated = repo.updateLaunch(email, { ...command, confirmedUnits: { [supply.id]: "g" } });
+  assert.equal(updated.costs.total, "1.00");
+  assert.equal(updated.costs.supplies[0].unit, "g");
+  assert.equal(updated.revisions[0].costs.supplies[0].unit, "kg");
+  const store = stores.get("cultiva-e-insumos");
+  store.delete(`supplies:${encodeURIComponent(email)}`);
+  const old = repo.listHistory(email, plot.id)[0].launch;
+  const fallback = repo.updateLaunch(email, { ...command, operationId: "unit-2", expected: old,
+    laborCost: "1", supplies: old.costs.supplies });
+  assert.equal(fallback.costs.total, "2.00");
+  assert.equal(fallback.costs.supplies[0].acquiredCost, "50");
+});
+
+test("editar apenas a data recalcula o insumo e detecta alteração posterior do cadastro", () => {
+  const email = "atualiza-custo@example.com";
+  const plot = plotRepository.create(email, { name: "Norte", area: 1, crops: [{ name: "Café", quantity: 1 }] });
+  const supply = supplyRepository.create(email, { name: "Adubo", quantity: "10", unit: "kg", totalCost: "10", purchaseDate: "2026-01-01" });
+  repo.launch(email, { id: "launch-date", kind: "standalone", plotId: plot.id, category: "Outros",
+    executionDate: "2026-01-01", supplies: [{ supplyId: supply.id, quantity: "2" }] });
+  const previous = repo.listHistory(email, plot.id)[0].launch;
+  const current = supplyRepository.update(email, supply.id, { ...supply, totalCost: "20", exhausted: false });
+  const loaded = supplyRepository.getById(email, supply.id);
+  const command = { plotId: plot.id, launchId: previous.id, expected: previous, operationId: "date-1",
+    category: "Outros", executionDate: "2026-01-02", supplies: previous.costs.supplies,
+    expectedSupplies: [{ id: supply.id, supply: loaded }] };
+  const edited = repo.updateLaunch(email, command);
+  assert.equal(edited.costs.total, "4.00");
+  assert.equal(edited.revisions[0].costs.total, "2.00");
+  const next = { ...command, expected: repo.listHistory(email, plot.id)[0].launch, operationId: "date-2" };
+  supplyRepository.update(email, supply.id, { ...current, totalCost: "30", exhausted: false });
+  assert.throws(() => repo.updateLaunch(email, next), /insumo foi alterado/);
+});
+
+test("edição do talhão acrescenta revisão e mantém dados anteriores e isolamento", () => {
+  const email = "edicao-talhao@example.com";
+  const original = plotRepository.create(email, {
+    name: "Norte", area: 2, crops: [{ name: "Café", quantity: 3 }],
+    location: { latitude: -20, longitude: -40 },
+  });
+  const edited = plotRepository.update(email, original.id, {
+    ...original.revisions[0].data, name: "Sul",
+  });
+  assert.equal(edited.revisions.length, 2);
+  assert.equal(edited.revisions[0].data.name, "Norte");
+  assert.equal(edited.revisions[1].version, 2);
+  const reloaded = plotRepository.findById(email, original.id);
+  assert.equal(reloaded.revisions[1].data.name, "Sul");
+  assert.deepEqual(reloaded.revisions[1].data.location, { latitude: -20, longitude: -40 });
+  assert.throws(() => plotRepository.update("outro@example.com", original.id, edited.revisions[1].data));
+});
+
 test("importa uma seleção, ajusta datas e preserva cópias após alterações no plano", () => {
   const email = "origem@example.com";
   const { plot, plan, command } = setup(email);
@@ -269,7 +361,7 @@ test("lê a versão 1 sem regravar e mantém a origem e os recibos na próxima e
   assert.equal(planned.origin, undefined);
   assert.equal(planned.plannedDate, "2026-11-25T00:00:00.000Z");
   const updated = storedActivities(email);
-  assert.equal(updated.schemaVersion, 5);
+  assert.equal(updated.schemaVersion, 6);
   assert.equal(updated.activities[0].plannedDate, "2026-11-20T00:00:00.000Z");
   assert.equal(updated.activities[0].estimatedDurationDays, 3);
   assert.equal(updated.activities[0].name, "Título legado");
@@ -570,7 +662,7 @@ test("histórico preserva cancelamentos antigos e valida datas antes de gravar",
   assert.equal(storedActivities(email).schemaVersion, 4);
   assert.deepEqual(repo.listHistory("outro@example.com", plot.id), []);
   repo.cancel(email, doc.activities[1].id);
-  assert.equal(storedActivities(email).schemaVersion, 5);
+  assert.equal(storedActivities(email).schemaVersion, 6);
   assert.equal(repo.listHistory(email, plot.id)[0].activity.cancelledDate, undefined);
   const saved = storedActivities(email);
   saved.activities[0].cancelledDate = "2026-02-30T00:00:00.000Z";

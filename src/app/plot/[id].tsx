@@ -1,15 +1,21 @@
 import { useCallback, useState } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
-import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { FlatList, ScrollView, StyleSheet, View } from "react-native";
+import {
+  router,
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+} from "expo-router";
 import { ActivityIndicator, Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FormButton } from "../../components/FormControls";
-import { PlotHistoryDetailsModal } from "../../components/PlotHistoryDetailsModal";
 import { PlotHistoryItem } from "../../components/PlotHistoryItem";
+import { PlotHistoryDetails } from "../../components/PlotHistoryDetails";
+import { FieldModal } from "../../components/SelectField";
 import { useProfile } from "../../context/ProfileContext";
 import { getCurrentRevision } from "../../domain/plot";
-import { buildPlotHistory, type HistoryEntry } from "../../domain/plotHistory";
-import { plotActivityRepository } from "../../repositories/plotActivityRepository";
+import type { HistoryEntry } from "../../domain/plotHistory";
+import { listPlotHistory } from "../../repositories/plotHistoryRepository";
 import { plotRepository } from "../../repositories/plotRepository";
 import { tokens } from "../../theme/theme";
 
@@ -24,10 +30,16 @@ type State =
     };
 
 export default function PlotHistoryScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id } = useLocalSearchParams<{
+    id: string;
+  }>();
   const { email } = useProfile();
   const [state, setState] = useState<State>({ status: "loading" });
-  const [selected, setSelected] = useState<{ entry: HistoryEntry; email: string; plotId: string } | null>(null);
+  const [selected, setSelected] = useState<{
+    entry: HistoryEntry;
+    email: string;
+    id: string;
+  } | null>(null);
   const load = useCallback(() => {
     if (!email || !id) {
       setState({ status: "missing" });
@@ -39,9 +51,7 @@ export default function PlotHistoryScreen() {
         setState({ status: "missing" });
         return;
       }
-      const entries = buildPlotHistory(
-        plotActivityRepository.listHistory(email, id),
-      );
+      const entries = listPlotHistory(email, id);
       setState({
         status: "ready",
         email,
@@ -64,25 +74,53 @@ export default function PlotHistoryScreen() {
           title: ready ? `Histórico: ${state.name}` : "Histórico do talhão",
         }}
       />
-      {ready && selected && selected.email === email && selected.plotId === id && (
-        <PlotHistoryDetailsModal
-          entry={selected.entry}
-          onClose={() => setSelected(null)}
-        />
+      {ready && selected && selected.email === email && selected.id === id && (
+        <FieldModal onClose={() => setSelected(null)}>
+          <ScrollView
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modalContent}
+          >
+            <PlotHistoryDetails entry={selected.entry} />
+          </ScrollView>
+          {selected.entry.kind === "activity" && selected.entry.launch && (
+            <FormButton
+              label="Editar lançamento"
+              variant="secondary"
+              onPress={() => {
+                if (
+                  selected.entry.kind !== "activity" ||
+                  !selected.entry.launch
+                )
+                  return;
+                const launchId = selected.entry.launch.id;
+                setSelected(null);
+                router.push({
+                  pathname: "/editLaunch/[id]",
+                  params: { id, launchId },
+                });
+              }}
+            />
+          )}
+          <FormButton label="Fechar" onPress={() => setSelected(null)} />
+        </FieldModal>
       )}
       {ready ? (
         <FlatList
           data={state.entries}
-          keyExtractor={(item) => item.activity.id}
+          keyExtractor={(item) => `${item.kind}:${item.id}`}
           contentContainerStyle={styles.content}
           ListEmptyComponent={
-            <Text>As atividades realizadas e canceladas aparecerão aqui.</Text>
+            <Text>
+              Atividades realizadas, cancelamentos e receitas aparecerão aqui.
+            </Text>
           }
           renderItem={({ item, index }) => (
             <PlotHistoryItem
               entry={item}
               last={index === state.entries.length - 1}
-              onShowDetails={() => setSelected({ entry: item, email: state.email, plotId: state.id })}
+              onShowDetails={() =>
+                setSelected({ entry: item, email: state.email, id: state.id })
+              }
             />
           )}
         />
@@ -111,4 +149,6 @@ export default function PlotHistoryScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: tokens.color.background },
   content: { padding: tokens.space.md, gap: tokens.space.md },
+  modalScroll: { flexShrink: 1 },
+  modalContent: { paddingBottom: tokens.space.md },
 });

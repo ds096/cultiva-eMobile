@@ -1,4 +1,8 @@
-import { validateCalendarDate, type PlanActivity } from "./activity";
+import {
+  validateCalendarDate,
+  type ActivityCategory,
+  type PlanActivity,
+} from "./activity";
 import type { LaunchCosts } from "./activityCost";
 
 export type PlotActivity = PlanActivity &
@@ -21,6 +25,16 @@ export type ActivityLaunch = Readonly<{
   createdAt?: string;
   notes?: string;
   costs?: LaunchCosts;
+  revisions?: readonly LaunchRevision[];
+}>;
+
+export type LaunchRevision = Readonly<{
+  category?: ActivityCategory;
+  executionDate: string;
+  notes?: string;
+  costs?: LaunchCosts;
+  savedAt: string;
+  operationId?: string;
 }>;
 
 export type CalendarActivity = PlotActivity & {
@@ -52,14 +66,18 @@ export function getPlotActivityStatus(
 }
 
 // Datas de calendário podem ser comparadas pelo dia; registros antigos sem data ficam ao final.
-export function orderPlotActivities(activities: readonly PlotActivity[]): PlotActivity[] {
+export function orderPlotActivities(
+  activities: readonly PlotActivity[],
+): PlotActivity[] {
   return [...activities].sort((a, b) => {
     const first = a.plannedDate?.slice(0, 10);
     const second = b.plannedDate?.slice(0, 10);
     if (!first && second) return 1;
     if (first && !second) return -1;
-    return (first ?? "").localeCompare(second ?? "") ||
+    return (
+      (first ?? "").localeCompare(second ?? "") ||
       a.category.localeCompare(b.category, "pt-BR", { sensitivity: "base" }) ||
-      a.id.localeCompare(b.id);
+      a.id.localeCompare(b.id)
+    );
   });
 }

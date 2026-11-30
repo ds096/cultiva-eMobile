@@ -9,7 +9,7 @@ const old = Module._load;
 Module._load = function(request, ...args) {
   if (request === 'react/jsx-runtime') return jsx;
   if (request === 'react-native') return { StyleSheet: { create: x => x }, View: 'View' };
-  if (request === 'react-native-paper') return { Text: 'Text' };
+  if (request === 'react-native-paper') return { Text: 'Text', TouchableRipple: 'TouchableRipple' };
   if (request === '@react-native-vector-icons/material-design-icons') return { MaterialDesignIcons: 'Icon' };
   if (request.endsWith('/theme/theme')) return { tokens: { color: {}, space: {}, radius: {}, size: {} } };
   return old.call(this, request, ...args);
@@ -23,54 +23,50 @@ function textOf(node) {
   if (Array.isArray(node)) return node.map(textOf).join(' ');
   return textOf(node.props?.children);
 }
-test('cartão mostra valores do lançamento e identifica atraso', () => {
+test('cartão resume o lançamento e identifica atraso', () => {
   const entry = { status: 'Realizada em atraso', date: '2026-01-03', activity: { id: 'a', category: 'Irrigação', plannedDate: '2026-01-01' }, launch: { costs: { total: '15.50', laborCost: '10', supplies: [{ supplyId: 's', name: 'Adubo', quantity: '2.5', unit: 'kg', acquiredQuantity: '5', acquiredCost: '11', cost: '5.50' }] } } };
   const output = textOf(PlotHistoryItem({ entry, last: true }));
-  for (const value of ['03/01/2026', 'R$ 15,50', 'R$ 10,00', 'R$ 5,50']) assert.ok(output.includes(value), value);
-  assert.doesNotMatch(output, /Quantidade:|Data prevista|01\/01\/2026|Adubo|Insumos utilizados:/);
-  assert.doesNotMatch(output, /Realizada em atraso/);
+  for (const value of ['03/01/2026', 'R$ 15,50', 'Realizada em atraso']) assert.ok(output.includes(value), value);
+  assert.doesNotMatch(output, /Quantidade:|Data prevista|01\/01\/2026|Adubo|Insumos utilizados:|R\$ 10,00|R\$ 5,50/);
 });
 test('cartões antigos informam ausência sem inventar custo ou data', () => {
   const cancelled = textOf(PlotHistoryItem({ entry: { status: 'Cancelada', activity: { category: 'Outros' } }, last: false }));
   assert.match(cancelled, /Data de cancelamento não informada/);
   assert.doesNotMatch(cancelled, /Custo total/);
   const completed = textOf(PlotHistoryItem({ entry: { status: 'Realizada', activity: { category: 'Outros' } }, last: true }));
-  assert.match(completed, /Custo total:\s+R\$ 0,00/);
-  assert.match(completed, /Mão de obra:\s+R\$ 0,00/);
-  assert.match(completed, /Custo com insumos:\s+R\$ 0,00/);
-  assert.match(completed, /Custos não informados; considerados zero/);
-  assert.doesNotMatch(cancelled, /Cancelada$/);
-  assert.doesNotMatch(completed, /Realizada$/);
+  assert.match(completed, /Custo total: Não informado/);
+  assert.doesNotMatch(completed, /R\$ 0,00/);
 });
 
-test('cartão indica quando não há insumos registrados', () => {
+test('cartão mostra custo zero quando registrado', () => {
   const entry = { status: 'Realizada', activity: { category: 'Outros' }, launch: { costs: { total: '0.00', supplies: [] } } };
-  assert.doesNotMatch(textOf(PlotHistoryItem({ entry, last: true })), /Insumos utilizados:/);
+  assert.match(textOf(PlotHistoryItem({ entry, last: true })), /Custo total: R\$ 0,00/);
 });
 
-test('custo dos insumos é somado com precisão sem exibir seus nomes', () => {
-  const entry = { status: 'Realizada', activity: { category: 'Outros' }, launch: { costs: { total: '0.30', supplies: [
-    { supplyId: 'a', name: 'Adubo', quantity: '1', unit: 'kg', acquiredQuantity: '1', acquiredCost: '0.10', cost: '0.10' },
-    { supplyId: 'b', name: 'Calcário', quantity: '1', unit: 'kg', acquiredQuantity: '1', acquiredCost: '0.20', cost: '0.20' },
-  ] } } };
-  const output = textOf(PlotHistoryItem({ entry, last: true }));
-  assert.doesNotMatch(output, /Adubo|Calcário|Insumos utilizados:/);
-  assert.match(output, /Custo com insumos:\s+R\$ 0,30/);
-  assert.match(output, /Mão de obra:\s+R\$ 0,00/);
+test('receita usa ícone de entrada e mostra valor com data', () => {
+  const entry = { kind: 'revenue', date: '2026-01-03', revenue: { amount: '150.5' } };
+  const tree = PlotHistoryItem({ entry, last: true });
+  assert.equal(find(tree, node => node.type === 'Icon').props.name, 'cash-plus');
+  const output = textOf(tree);
+  assert.match(output, /Receita.*03\/01\/2026.*R\$ 150,50/);
+  assert.doesNotMatch(output, /Custo/);
 });
 
+function find(node, predicate) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) { for (const child of node) { const item = find(child, predicate); if (item) return item; } return; }
+  if (predicate(node)) return node;
+  return find(node.props?.children, predicate);
+}
 
-test('ícone de detalhes chama a ação e identifica a situação para acessibilidade', () => {
+test('card inteiro abre detalhes e identifica a situação para acessibilidade', () => {
   let called = 0;
   const tree = PlotHistoryItem({ entry: { status: 'Cancelada', activity: { category: 'Outros' } }, last: true, onShowDetails: () => called++ });
-  function find(node) {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) { for (const child of node) { const item = find(child); if (item) return item; } return; }
-    if (node.props?.accessibilityRole === 'button') return node;
-    return find(node.props?.children);
-  }
-  const button = find(tree);
-  assert.equal(button.props.accessibilityLabel, 'Ver detalhes: Outros, Cancelada');
+  const button = find(tree, node => node.props?.accessibilityRole === 'button');
+  assert.equal(button.type, 'TouchableRipple');
+  assert.match(button.props.accessibilityLabel, /Outros, Cancelada/);
+  assert.equal(button.props.accessibilityHint, 'Abre os detalhes do registro.');
+  assert.equal(find(tree, node => node.props?.name === 'eye-outline'), undefined);
   button.props.onPress();
   assert.equal(called, 1);
 });

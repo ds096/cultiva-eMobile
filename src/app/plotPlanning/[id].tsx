@@ -1,4 +1,9 @@
-import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import {
+  router,
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+} from "expo-router";
 import { useCallback, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { ActivityIndicator, Text } from "react-native-paper";
@@ -7,7 +12,10 @@ import { FormButton } from "../../components/FormControls";
 import { PlotActivityCard } from "../../components/PlotActivityCard";
 import { useProfile } from "../../context/ProfileContext";
 import { getCurrentRevision } from "../../domain/plot";
-import { orderPlotActivities, type PlotActivity } from "../../domain/plotActivity";
+import {
+  orderPlotActivities,
+  type PlotActivity,
+} from "../../domain/plotActivity";
 import { plotActivityRepository } from "../../repositories/plotActivityRepository";
 import { plotRepository } from "../../repositories/plotRepository";
 import { tokens } from "../../theme/theme";
@@ -39,7 +47,9 @@ export default function PlotPlanningScreen() {
               id,
               name: getCurrentRevision(plot).data.name,
               activities: orderPlotActivities(
-                plotActivityRepository.list(email, id).filter(({ status }) => status === "open"),
+                plotActivityRepository
+                  .list(email, id)
+                  .filter(({ status }) => status === "open"),
               ),
             }
           : { status: "missing" },
@@ -55,7 +65,14 @@ export default function PlotPlanningScreen() {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
-      <Stack.Screen options={{ title: data.status === "ready" && data.email === email && data.id === id ? data.name : "Planejamento do talhão" }} />
+      <Stack.Screen
+        options={{
+          title:
+            data.status === "ready" && data.email === email && data.id === id
+              ? `Planejamento: ${data.name}`
+              : "Planejamento do talhão",
+        }}
+      />
       {data.status === "ready" && data.email === email && data.id === id ? (
         <FlatList
           data={data.activities}
@@ -63,15 +80,29 @@ export default function PlotPlanningScreen() {
           contentContainerStyle={styles.content}
           ListHeaderComponent={
             <View style={styles.header}>
-              <FormButton
-                label="Importar atividades"
-                onPress={() =>
-                  router.push({
-                    pathname: "/importActivities",
-                    params: { plotId: id },
-                  })
-                }
-              />
+              <View style={styles.action}>
+                <FormButton
+                  label="Planejar"
+                  icon="plus"
+                  onPress={() =>
+                    router.push({
+                      pathname: "/activityForm",
+                      params: { mode: "plan", plotId: id },
+                    })
+                  }
+                />
+              </View>
+              <View style={styles.action}>
+                <FormButton
+                  label="Importar"
+                  onPress={() =>
+                    router.push({
+                      pathname: "/importActivities",
+                      params: { plotId: id },
+                    })
+                  }
+                />
+              </View>
             </View>
           }
           ListEmptyComponent={
@@ -82,7 +113,12 @@ export default function PlotPlanningScreen() {
               activity={item}
               localDay={localDay}
               statusOnRight
-              onPress={() => router.push({ pathname: "/activityForm", params: { mode: "planned", activityId: item.id } })}
+              onPress={() =>
+                router.push({
+                  pathname: "/activityForm",
+                  params: { mode: "planned", activityId: item.id },
+                })
+              }
             />
           )}
         />
@@ -111,5 +147,6 @@ export default function PlotPlanningScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: tokens.color.background },
   content: { padding: tokens.space.md, gap: tokens.space.md },
-  header: { gap: tokens.space.md },
+  header: { flexDirection: "row", gap: tokens.space.sm },
+  action: { flex: 1, minWidth: 0 },
 });

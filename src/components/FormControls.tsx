@@ -37,6 +37,27 @@ type FieldProps = Pick<
 // Expõe somente a instância do campo Paper para permitir focus() entre campos.
 export type FormInput = { focus: () => void };
 
+export function EditIconButton({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <IconButton
+      icon={({ color, size }) => (
+        <MaterialDesignIcons name="pencil-outline" color={color} size={size} />
+      )}
+      iconColor={tokens.color.primary}
+      size={20}
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={styles.editIconButton}
+    />
+  );
+}
+
 // Mantém o rótulo acima do campo, mesmo vazio, sem depender do placeholder.
 export function FormField({
   id,
@@ -102,7 +123,8 @@ export function FormField({
 type ButtonProps = {
   label: string;
   onPress: () => void;
-  variant?: "primary" | "secondary" | "remove";
+  variant?: "primary" | "secondary" | "card" | "remove";
+  icon?: "plus";
   disabled?: boolean;
   loading?: boolean;
   compact?: boolean;
@@ -146,6 +168,7 @@ export function FormButton({
   loading = false,
   compact = false,
   accessibilityLabel,
+  icon,
 }: ButtonProps) {
   const primary = variant === "primary";
   const color = disabled
@@ -154,7 +177,9 @@ export function FormButton({
       ? tokens.color.onPrimary
       : variant === "remove"
         ? tokens.color.error
-        : tokens.color.primary;
+        : variant === "card"
+          ? tokens.color.text
+          : tokens.color.primary;
   return (
     <TouchableRipple
       onPress={onPress}
@@ -163,12 +188,17 @@ export function FormButton({
       accessibilityLabel={accessibilityLabel || label}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       rippleColor={
-        primary ? tokens.color.primaryPressed : tokens.color.surfaceMuted
+        primary
+          ? tokens.color.primaryPressed
+          : variant === "card"
+            ? tokens.color.controlBorder
+            : tokens.color.surfaceMuted
       }
       style={[
         styles.button,
         compact && styles.compactButton,
         primary ? styles.primary : styles.secondaryButton,
+        variant === "card" && styles.cardButton,
         variant === "remove" && styles.remove,
         disabled && styles.disabled,
       ]}
@@ -177,6 +207,9 @@ export function FormButton({
         style={[styles.buttonContent, compact && styles.compactButtonContent]}
       >
         {loading && <ActivityIndicator size="small" color={color} />}
+        {icon && !loading && (
+          <MaterialDesignIcons name={icon} size={20} color={color} accessible={false} />
+        )}
         <Text
           variant={compact ? "labelMedium" : "labelLarge"}
           style={[styles.buttonLabel, { color }]}
@@ -209,6 +242,14 @@ const styles = StyleSheet.create({
     height: tokens.size.touch,
     margin: 0,
   },
+  // O desenho menor preserva a área de toque e se aproxima da borda do card.
+  editIconButton: {
+    width: tokens.size.touch,
+    height: tokens.size.touch,
+    margin: 0,
+    marginTop: -tokens.space.sm,
+    marginRight: -tokens.space.sm,
+  },
   field: { gap: tokens.space.sm },
   input: { backgroundColor: tokens.color.surface, fontSize: 16 },
   inputContent: { ...theme.fonts.bodyLarge },
@@ -232,6 +273,11 @@ const styles = StyleSheet.create({
   secondaryButton: {
     backgroundColor: tokens.color.surface,
     borderColor: tokens.color.primary,
+  },
+  // Cinza neutro diferencia a ação do fundo branco e mantém o contorno visível.
+  cardButton: {
+    backgroundColor: tokens.color.surfaceMuted,
+    borderColor: tokens.color.controlBorder,
   },
   remove: { borderColor: tokens.color.border },
   disabled: {

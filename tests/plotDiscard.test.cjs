@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const ts = require('typescript');
 let states = [], cursor = 0, prevention, tree;
 const component = (name) => Object.assign(() => null, { displayName: name });
-const react = { useState(initial) { const i = cursor++; if (!(i in states)) states[i] = initial; return [states[i], value => { states[i] = typeof value === 'function' ? value(states[i]) : value; }]; }, useRef(initial) { const i = cursor++; return states[i] ??= { current: initial }; }, useEffect() {} };
+const react = { useState(initial) { const i = cursor++; if (!(i in states)) states[i] = typeof initial === 'function' ? initial() : initial; return [states[i], value => { states[i] = typeof value === 'function' ? value(states[i]) : value; }]; }, useRef(initial) { const i = cursor++; return states[i] ??= { current: initial }; }, useEffect() {} };
 const jsx = { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
 const form = { FormField: component('FormField'), FormButton: component('FormButton'), PlotRemoveButton: component('PlotRemoveButton') };
 const modal = component('DiscardChangesModal');
@@ -17,7 +17,7 @@ Module._load = function(request, ...args) {
  if (request === 'react-native-paper') return { Text: 'Text' };
  if (request === 'react-native-safe-area-context') return { SafeAreaView: 'SafeAreaView' };
  if (request === 'expo-router/react-navigation') return { useHeaderHeight: () => 0 };
- if (request === 'expo-router') return { router: { dismissTo() {} }, usePreventRemove: (enabled, callback) => { prevention = { enabled, callback }; return () => {}; } };
+ if (request === 'expo-router') return { Stack: { Screen: component('Screen') }, useLocalSearchParams: () => ({}), router: { dismissTo() {} }, usePreventRemove: (enabled, callback) => { prevention = { enabled, callback }; return () => {}; } };
  if (request.includes('repositories/plotRepository')) return { plotRepository: {} };
  if (request.includes('context/ProfileContext')) return { useProfile: () => ({ email: 'test@example.com' }) };
  if (request.includes('components/FormControls')) return form;

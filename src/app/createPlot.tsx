@@ -10,7 +10,12 @@ import {
 import { Text } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { router, usePreventRemove } from "expo-router";
+import {
+  router,
+  Stack,
+  useLocalSearchParams,
+  usePreventRemove,
+} from "expo-router";
 import { plotRepository } from "../repositories/plotRepository";
 import { useProfile } from "../context/ProfileContext";
 import {
@@ -20,6 +25,8 @@ import {
   validatePlotArea,
   validatePlantingYear,
   validateCrop,
+  getCurrentRevision,
+  type Plot,
 } from "../domain/plot";
 import {
   FormButton,
@@ -45,22 +52,49 @@ const feedbackDuration = 4000;
 
 // Cadastro local: valida antes de gravar e só limpa o formulário após confirmação.
 export default function CreatePlotScreen() {
-  const [fields, setFields] = useState(emptyFields);
-  const [crops, setCrops] = useState<FormCrop[]>([]);
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { email } = useProfile();
+  const [loaded] = useState<{ plot?: Plot; error?: string }>(() => {
+    if (!id) return {};
+    try {
+      const plot = email && plotRepository.findById(email, id);
+      return plot ? { plot } : { error: "Talhão não encontrado neste perfil." };
+    } catch {
+      return { error: "Não foi possível carregar o talhão." };
+    }
+  });
+  const initial = loaded.plot && getCurrentRevision(loaded.plot).data;
+  const [fields, setFields] = useState(() =>
+    initial
+      ? {
+          ...emptyFields,
+          name: initial.name,
+          area: String(initial.area),
+          plantingYear:
+            initial.plantingYear === undefined
+              ? ""
+              : String(initial.plantingYear),
+        }
+      : emptyFields,
+  );
+  const [crops, setCrops] = useState<FormCrop[]>(() =>
+    initial
+      ? initial.crops.map((crop, index) => ({ ...crop, id: String(index) }))
+      : [],
+  );
   const [errors, setErrors] = useState<FormErrors>({});
   const [feedback, setFeedback] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const { email } = useProfile();
   const headerHeight = useHeaderHeight();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const nextCropId = useRef(0);
+  const nextCropId = useRef(crops.length);
   const saveLock = useRef(false);
   const pendingRemoval = useRef<(() => void) | null>(null);
   const [discardVisible, setDiscardVisible] = useState(false);
   const [leaving, setLeaving] = useState(false);
   // Inclui culturas já adicionadas e também campos ainda não adicionados.
-  const dirty =
-    Object.values(fields).some((value) => value !== "") || crops.length > 0;
+  const [initialForm] = useState(() => JSON.stringify({ fields, crops }));
+  const dirty = JSON.stringify({ fields, crops }) !== initialForm;
   const disablePrevention = usePreventRemove(
     dirty && !leaving,
     ({ repeat }) => {
@@ -188,12 +222,20 @@ export default function CreatePlotScreen() {
         area,
         plantingYear,
         crops: crops.map(({ name, quantity }) => ({ name, quantity })),
+        location: initial?.location,
       };
       // MMKV é síncrono: não há espera artificial nem confirmação de sincronização.
       // Decide antes da escrita, considerando apenas os talhões deste perfil.
-      const isFirstPlot = plotRepository.list(email).length === 0;
-      plotRepository.create(email, input);
-      destination = isFirstPlot ? "/plans" : "/plots";
+      if (id) {
+        if (!loaded.plot || loaded.plot.profileEmail !== email)
+          throw new Error("Talhão indisponível.");
+        plotRepository.update(email, id, input);
+        destination = "/plots";
+      } else {
+        const isFirstPlot = plotRepository.list(email).length === 0;
+        plotRepository.create(email, input);
+        destination = isFirstPlot ? "/plans" : "/plots";
+      }
       setFields({ ...emptyFields });
       setCrops([]);
       nextCropId.current = 0;
@@ -218,206 +260,217 @@ export default function CreatePlotScreen() {
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.screen}>
-      <DiscardChangesModal
-        visible={discardVisible}
-        onContinue={() => {
-          pendingRemoval.current = null;
-          setDiscardVisible(false);
-        }}
-        onDiscard={() => {
-          const repeat = pendingRemoval.current;
-          pendingRemoval.current = null;
-          setDiscardVisible(false);
-          setLeaving(true);
-          repeat?.();
-        }}
+      <Stack.Screen
+        options={{ title: id ? "Editar talhão" : "Criar talhão" }}
       />
-      {/* O cabeçalho nativo mantém o retorno e protege a área segura superior. */}
+      {loaded.error ? (
+        <Text accessibilityRole="alert">{loaded.error}</Text>
+      ) : (
+        <>
+          <DiscardChangesModal
+            visible={discardVisible}
+            onContinue={() => {
+              pendingRemoval.current = null;
+              setDiscardVisible(false);
+            }}
+            onDiscard={() => {
+              const repeat = pendingRemoval.current;
+              pendingRemoval.current = null;
+              setDiscardVisible(false);
+              setLeaving(true);
+              repeat?.();
+            }}
+          />
+          {/* O cabeçalho nativo mantém o retorno e protege a área segura superior. */}
 
-      <KeyboardAvoidingView
-        behavior="padding"
-        keyboardVerticalOffset={headerHeight}
-        style={styles.flex}
-      >
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={styles.content}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-        >
-          <View style={styles.form}>
-            {/* Apenas o aviso geral expira; a validação permanece em cada campo. */}
-            {feedback && (
-              <View
-                testID="plot-feedback"
-                style={[styles.feedback, styles.errorFeedback]}
-              >
-                <Text
-                  variant="bodyLarge"
-                  style={styles.error}
-                  accessibilityRole="alert"
-                  accessibilityLiveRegion="polite"
-                >
-                  {feedback}
-                </Text>
-              </View>
-            )}
-
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Text variant="labelLarge" style={styles.step}>
-                  01
-                </Text>
-                <Text
-                  variant="titleLarge"
-                  accessibilityRole="header"
-                  style={styles.sectionTitle}
-                >
-                  Identificação do talhão
-                </Text>
-              </View>
-              <FormField
-                id="plot-name"
-                // Confirmação envia o evento sem desfocar antes do próximo campo.
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => areaRef.current?.focus()}
-                label="Nome"
-                value={fields.name}
-                onChangeText={(value: string) => updateField("name", value)}
-                error={errors.name}
-                editable={!saving}
-              />
-              <FormField
-                id="plot-area"
-                inputRef={areaRef}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => yearRef.current?.focus()}
-                label="Área (ha)"
-                keyboardType="decimal-pad"
-                value={fields.area}
-                onChangeText={(value: string) => updateField("area", value)}
-                error={errors.area}
-                editable={!saving}
-              />
-              <FormField
-                id="plot-year"
-                inputRef={yearRef}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => cropNameRef.current?.focus()}
-                label="Ano de plantio (opcional)"
-                keyboardType="number-pad"
-                value={fields.plantingYear}
-                onChangeText={(value: string) =>
-                  updateField("plantingYear", value)
-                }
-                error={errors.plantingYear}
-                editable={!saving}
-              />
-            </View>
-
-            <View style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Text variant="labelLarge" style={styles.step}>
-                  02
-                </Text>
-                <Text
-                  variant="titleLarge"
-                  accessibilityRole="header"
-                  style={styles.sectionTitle}
-                >
-                  Culturas do talhão
-                </Text>
-              </View>
-
-              <FormField
-                id="crop-name"
-                inputRef={cropNameRef}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => cropQuantityRef.current?.focus()}
-                label="Nome da cultura"
-                value={fields.cropName}
-                onChangeText={(value: string) => updateField("cropName", value)}
-                error={errors.cropName}
-                editable={!saving}
-              />
-              <FormField
-                id="crop-quantity"
-                inputRef={cropQuantityRef}
-                returnKeyType="done"
-                submitBehavior="submit"
-                onSubmitEditing={() => {
-                  // Concluir inclui a cultura; o botão Salvar confirma o talhão.
-                  if (handleAddCrop()) Keyboard.dismiss();
-                }}
-                label="Quantidade de plantas"
-                keyboardType="number-pad"
-                value={fields.cropQuantity}
-                onChangeText={(value: string) =>
-                  updateField("cropQuantity", value)
-                }
-                error={errors.cropQuantity}
-                editable={!saving}
-              />
-              <FormButton
-                label="Adicionar cultura"
-                variant="secondary"
-                onPress={handleAddCrop}
-                disabled={saving}
-              />
-
-              <View style={styles.crops}>
-                <Text variant="titleMedium" accessibilityRole="header">
-                  Culturas adicionadas ({crops.length})
-                </Text>
-                {/* Um único ScrollView evita listas aninhadas e mantém o botão alcançável. */}
-                {crops.length === 0 ? (
-                  <View style={styles.cropInfo}></View>
-                ) : (
-                  crops.map((crop) => (
-                    <View key={crop.id} style={styles.cropCard}>
-                      <View style={[styles.cropInfo, styles.cropText]}>
-                        <Text variant="titleMedium">{crop.name}</Text>
-                        <Text variant="bodyLarge" style={styles.secondary}>
-                          {crop.quantity.toLocaleString("pt-BR")}{" "}
-                          {crop.quantity === 1 ? "planta" : "plantas"}
-                        </Text>
-                      </View>
-                      <PlotRemoveButton
-                        cropName={crop.name}
-                        onPress={() => handleRemoveCrop(crop.id)}
-                        disabled={saving}
-                      />
-                    </View>
-                  ))
-                )}
-                {errors.crops && (
-                  <Text
-                    variant="bodyMedium"
-                    style={styles.error}
-                    accessibilityRole="alert"
-                    accessibilityLiveRegion="polite"
+          <KeyboardAvoidingView
+            behavior="padding"
+            keyboardVerticalOffset={headerHeight}
+            style={styles.flex}
+          >
+            <ScrollView
+              ref={scrollRef}
+              contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
+              <View style={styles.form}>
+                {/* Apenas o aviso geral expira; a validação permanece em cada campo. */}
+                {feedback && (
+                  <View
+                    testID="plot-feedback"
+                    style={[styles.feedback, styles.errorFeedback]}
                   >
-                    {errors.crops}
-                  </Text>
+                    <Text
+                      variant="bodyLarge"
+                      style={styles.error}
+                      accessibilityRole="alert"
+                      accessibilityLiveRegion="polite"
+                    >
+                      {feedback}
+                    </Text>
+                  </View>
                 )}
-              </View>
-            </View>
 
-            <View style={styles.footer}>
-              <FormButton
-                label={saving ? "Salvando talhão…" : "Salvar talhão"}
-                onPress={handleSavePlot}
-                disabled={saving}
-                loading={saving}
-              />
-            </View>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+                <View style={styles.section}>
+                  <View style={styles.sectionHeader}>
+                    <Text variant="labelLarge" style={styles.step}>
+                      01
+                    </Text>
+                    <Text
+                      variant="titleLarge"
+                      accessibilityRole="header"
+                      style={styles.sectionTitle}
+                    >
+                      Identificação do talhão
+                    </Text>
+                  </View>
+                  <FormField
+                    id="plot-name"
+                    // Confirmação envia o evento sem desfocar antes do próximo campo.
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => areaRef.current?.focus()}
+                    label="Nome"
+                    value={fields.name}
+                    onChangeText={(value: string) => updateField("name", value)}
+                    error={errors.name}
+                    editable={!saving}
+                  />
+                  <FormField
+                    id="plot-area"
+                    inputRef={areaRef}
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => yearRef.current?.focus()}
+                    label="Área (ha)"
+                    keyboardType="decimal-pad"
+                    value={fields.area}
+                    onChangeText={(value: string) => updateField("area", value)}
+                    error={errors.area}
+                    editable={!saving}
+                  />
+                  <FormField
+                    id="plot-year"
+                    inputRef={yearRef}
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => cropNameRef.current?.focus()}
+                    label="Ano de plantio (opcional)"
+                    keyboardType="number-pad"
+                    value={fields.plantingYear}
+                    onChangeText={(value: string) =>
+                      updateField("plantingYear", value)
+                    }
+                    error={errors.plantingYear}
+                    editable={!saving}
+                  />
+                </View>
+
+                <View style={styles.section}>
+                  <View style={styles.sectionHeader}>
+                    <Text variant="labelLarge" style={styles.step}>
+                      02
+                    </Text>
+                    <Text
+                      variant="titleLarge"
+                      accessibilityRole="header"
+                      style={styles.sectionTitle}
+                    >
+                      Culturas do talhão
+                    </Text>
+                  </View>
+
+                  <FormField
+                    id="crop-name"
+                    inputRef={cropNameRef}
+                    returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => cropQuantityRef.current?.focus()}
+                    label="Nome da cultura"
+                    value={fields.cropName}
+                    onChangeText={(value: string) =>
+                      updateField("cropName", value)
+                    }
+                    error={errors.cropName}
+                    editable={!saving}
+                  />
+                  <FormField
+                    id="crop-quantity"
+                    inputRef={cropQuantityRef}
+                    returnKeyType="done"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => {
+                      // Concluir inclui a cultura; o botão Salvar confirma o talhão.
+                      if (handleAddCrop()) Keyboard.dismiss();
+                    }}
+                    label="Quantidade de plantas"
+                    keyboardType="number-pad"
+                    value={fields.cropQuantity}
+                    onChangeText={(value: string) =>
+                      updateField("cropQuantity", value)
+                    }
+                    error={errors.cropQuantity}
+                    editable={!saving}
+                  />
+                  <FormButton
+                    label="Adicionar cultura"
+                    variant="secondary"
+                    onPress={handleAddCrop}
+                    disabled={saving}
+                  />
+
+                  <View style={styles.crops}>
+                    <Text variant="titleMedium" accessibilityRole="header">
+                      Culturas adicionadas ({crops.length})
+                    </Text>
+                    {/* Um único ScrollView evita listas aninhadas e mantém o botão alcançável. */}
+                    {crops.length === 0 ? (
+                      <View style={styles.cropInfo}></View>
+                    ) : (
+                      crops.map((crop) => (
+                        <View key={crop.id} style={styles.cropCard}>
+                          <View style={[styles.cropInfo, styles.cropText]}>
+                            <Text variant="titleMedium">{crop.name}</Text>
+                            <Text variant="bodyLarge" style={styles.secondary}>
+                              {crop.quantity.toLocaleString("pt-BR")}{" "}
+                              {crop.quantity === 1 ? "planta" : "plantas"}
+                            </Text>
+                          </View>
+                          <PlotRemoveButton
+                            cropName={crop.name}
+                            onPress={() => handleRemoveCrop(crop.id)}
+                            disabled={saving}
+                          />
+                        </View>
+                      ))
+                    )}
+                    {errors.crops && (
+                      <Text
+                        variant="bodyMedium"
+                        style={styles.error}
+                        accessibilityRole="alert"
+                        accessibilityLiveRegion="polite"
+                      >
+                        {errors.crops}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+
+                <View style={styles.footer}>
+                  <FormButton
+                    label={saving ? "Salvando talhão…" : "Salvar talhão"}
+                    onPress={handleSavePlot}
+                    disabled={saving}
+                    loading={saving}
+                  />
+                </View>
+              </View>
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </>
+      )}
     </SafeAreaView>
   );
 }

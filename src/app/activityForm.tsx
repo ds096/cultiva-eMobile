@@ -39,12 +39,14 @@ function getInitialDate(value?: string): string | undefined {
 
 export default function ActivityFormScreen() {
   const { email } = useProfile();
-  const { mode, date, activityId } = useLocalSearchParams<{
+  const { mode, date, activityId, plotId } = useLocalSearchParams<{
     mode?: string;
     date?: string;
     activityId?: string;
+    plotId?: string;
   }>();
-  const key = JSON.stringify([email, mode, activityId, date]);
+  const fixedPlotId = mode === "plan" ? plotId : undefined;
+  const key = JSON.stringify([email, mode, activityId, date, fixedPlotId]);
   const [data, setData] = useState<LoadState>({ status: "loading" });
   const load = useCallback(() => {
     if (!email) return;
@@ -65,6 +67,15 @@ export default function ActivityFormScreen() {
               .find(({ id }) => id === activityId)
           : undefined;
       if (
+        fixedPlotId !== undefined &&
+        !plots.some(({ id }) => id === fixedPlotId)
+      ) {
+        setData({
+          status: "unavailable",
+          key,
+          message: "Este talhão não está disponível neste perfil.",
+        });
+      } else if (
         mode === "planned" &&
         (!activity || !plots.some(({ id }) => id === activity.plotId))
       ) {
@@ -98,7 +109,7 @@ export default function ActivityFormScreen() {
         message: "Não foi possível carregar os dados da atividade.",
       });
     }
-  }, [email, key, mode, activityId]);
+  }, [email, key, mode, activityId, fixedPlotId]);
   useFocusEffect(load);
 
   function save(command: CalendarActivityCommand) {
@@ -150,9 +161,18 @@ export default function ActivityFormScreen() {
           mode={mode}
           initialDate={getInitialDate(date)}
           plots={data.plots}
+          fixedPlotId={fixedPlotId}
           activity={data.activity}
           onSave={save}
           onSaved={(savedId, savedDate, cancelled) => {
+            // O planejamento do talhão recarrega a lista ao recuperar o foco.
+            if (fixedPlotId) {
+              router.dismissTo({
+                pathname: "/plotPlanning/[id]",
+                params: { id: fixedPlotId },
+              });
+              return;
+            }
             router.dismissTo({
               pathname: "/calendar",
               params: {

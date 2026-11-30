@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { FlatList, Text, StyleSheet } from "react-native";
 import { Button } from "react-native-paper";
+import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { useFocusEffect, router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Plot } from "../../domain/plot";
@@ -50,6 +51,7 @@ export default function PlotsScreen() {
     return (
       <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1 }}>
         <Text>Não foi possível carregar os talhões.</Text>
+        {erro ? <Text accessibilityRole="alert">{erro}</Text> : null}
         <Button onPress={handleExit}>Sair</Button>
       </SafeAreaView>
     );
@@ -83,6 +85,7 @@ export default function PlotsScreen() {
         ListHeaderComponent={
           <Button
             mode="contained"
+            icon={({ size, color }) => <MaterialDesignIcons name="plus" size={size} color={color} />}
             onPress={() => router.push("/createPlot")}
             style={styles.createButton}
             contentStyle={styles.createButtonContent}
@@ -95,8 +98,15 @@ export default function PlotsScreen() {
           <PlotCard
             plot={item}
             onPressDetails={handleViewDetails}
+            onPressEdit={(id) => router.push({ pathname: "/createPlot", params: { id } })}
             onPressPlanning={(id) =>
               router.push({ pathname: "/plotPlanning/[id]", params: { id } })
+            }
+            onPressRevenue={(id) =>
+              router.push({ pathname: "/plotRevenue/[id]", params: { id } })
+            }
+            onPressReport={(id) =>
+              router.push({ pathname: "/plotReport/[id]", params: { id } })
             }
           />
         )}

@@ -20,8 +20,14 @@ import { localCalendarDay } from "../utilities/activityDateInput";
 import { normalizeEmail } from "../utilities/email";
 import { planRepository } from "./planRepository";
 import { plotRepository } from "./plotRepository";
-import { calculateLaunchCosts, snapshotUsedSupply, type UsedSupply } from "../domain/activityCost";
+import {
+  calculateLaunchCosts,
+  calculateSupplyCost,
+  snapshotUsedSupply,
+  type UsedSupply,
+} from "../domain/activityCost";
 import { supplyRepository } from "./supplyRepository";
+import { normalizeSupplyDecimal, type Supply } from "../domain/supply";
 
 export type ImportPlotActivitiesCommand = Readonly<{
   id: string;
@@ -103,9 +109,13 @@ function readActivity(value: unknown, version: number): PlotActivity {
   ) {
     throw new Error("Atividade do talhão armazenada inválida.");
   }
-  if (value.cancelledDate !== undefined &&
-      (version < 5 || value.status !== "cancelled" || typeof value.cancelledDate !== "string" ||
-       validateCalendarDate(value.cancelledDate) !== value.cancelledDate)) {
+  if (
+    value.cancelledDate !== undefined &&
+    (version < 5 ||
+      value.status !== "cancelled" ||
+      typeof value.cancelledDate !== "string" ||
+      validateCalendarDate(value.cancelledDate) !== value.cancelledDate)
+  ) {
     throw new Error("Data de cancelamento inválida.");
   }
   let origin: PlotActivity["origin"];
@@ -130,7 +140,9 @@ function readActivity(value: unknown, version: number): PlotActivity {
     id: value.id,
     plotId: value.plotId,
     status: value.status,
-    ...(value.cancelledDate !== undefined && { cancelledDate: value.cancelledDate as string }),
+    ...(value.cancelledDate !== undefined && {
+      cancelledDate: value.cancelledDate as string,
+    }),
     ...(origin && { origin }),
   };
 }
@@ -152,16 +164,65 @@ function readLaunch(value: unknown): ActivityLaunch {
   let costs: ActivityLaunch["costs"];
   if (value.costs !== undefined) {
     const raw = value.costs;
-    if (!isRecord(raw) || !Array.isArray(raw.supplies) || typeof raw.total !== "string" ||
-        (raw.laborCost !== undefined && typeof raw.laborCost !== "string") ||
-        raw.supplies.some((item: unknown) => !isRecord(item) ||
-          [item.supplyId, item.name, item.unit, item.acquiredQuantity, item.acquiredCost, item.quantity, item.cost].some((field) => typeof field !== "string"))) {
+    if (
+      !isRecord(raw) ||
+      !Array.isArray(raw.supplies) ||
+      typeof raw.total !== "string" ||
+      (raw.laborCost !== undefined && typeof raw.laborCost !== "string") ||
+      raw.supplies.some(
+        (item: unknown) =>
+          !isRecord(item) ||
+          [
+            item.supplyId,
+            item.name,
+            item.unit,
+            item.acquiredQuantity,
+            item.acquiredCost,
+            item.quantity,
+            item.cost,
+          ].some((field) => typeof field !== "string"),
+      )
+    ) {
       throw new Error("Custos armazenados inválidos.");
     }
-    costs = calculateLaunchCosts(raw.laborCost as string | undefined, raw.supplies as UsedSupply[]);
+    costs = calculateLaunchCosts(
+      raw.laborCost as string | undefined,
+      raw.supplies as UsedSupply[],
+    );
     if (costs.total !== raw.total || costs.laborCost !== raw.laborCost)
       throw new Error("Custos armazenados inválidos.");
   }
+  const revisions = value.revisions;
+  if (revisions !== undefined && !Array.isArray(revisions))
+    throw new Error("Revisões do lançamento inválidas.");
+  const parsedRevisions = revisions?.map((revision: unknown) => {
+    if (
+      !isRecord(revision) ||
+      typeof revision.savedAt !== "string" ||
+      !Number.isFinite(Date.parse(revision.savedAt)) ||
+      (revision.operationId !== undefined && !isId(revision.operationId)) ||
+      revision.revisions !== undefined
+    )
+      throw new Error("Revisão do lançamento inválida.");
+    const parsed = readLaunch({
+      ...revision,
+      id: value.id,
+      activityId: value.activityId,
+      kind: value.kind,
+    });
+    return {
+      executionDate: parsed.executionDate,
+      notes: parsed.notes,
+      costs: parsed.costs,
+      savedAt: revision.savedAt,
+      ...(revision.category !== undefined && {
+        category: requireActivityCategory(revision.category as string),
+      }),
+      ...(revision.operationId !== undefined && {
+        operationId: revision.operationId as string,
+      }),
+    };
+  });
   return {
     id: value.id,
     activityId: value.activityId,
@@ -171,6 +232,7 @@ function readLaunch(value: unknown): ActivityLaunch {
     createdAt: value.createdAt,
     notes: normalizeOptionalText(value.notes),
     ...(costs && { costs }),
+    ...(parsedRevisions && { revisions: parsedRevisions }),
   };
 }
 
@@ -202,7 +264,12 @@ function readDocument(key: string): Document {
   const version = isRecord(document) ? document.schemaVersion : undefined;
   if (
     !isRecord(document) ||
-    (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) ||
+    (version !== 1 &&
+      version !== 2 &&
+      version !== 3 &&
+      version !== 4 &&
+      version !== 5 &&
+      version !== 6) ||
     !Array.isArray(document.activities) ||
     !Array.isArray(document.imports) ||
     (version !== 1 && !Array.isArray(document.launches))
@@ -252,7 +319,7 @@ function readDocument(key: string): Document {
 }
 
 function saveDocument(key: string, document: Document): void {
-  getStorage().set(key, JSON.stringify({ schemaVersion: 5, ...document }));
+  getStorage().set(key, JSON.stringify({ schemaVersion: 6, ...document }));
 }
 
 function requirePlot(profileEmail: string, plotId: string): void {
@@ -264,6 +331,148 @@ function requirePlot(profileEmail: string, plotId: string): void {
 }
 
 export const plotActivityRepository = {
+  updateLaunch(
+    profileEmail: string,
+    command: {
+      plotId: string;
+      launchId: string;
+      executionDate: string;
+      laborCost?: string;
+      supplies: readonly UsedSupply[];
+      expected: ActivityLaunch;
+      operationId: string;
+      category: ActivityCategory;
+      confirmedUnits?: Readonly<Record<string, string>>;
+      expectedSupplies?: readonly Readonly<{
+        id: string;
+        supply: Supply | null;
+      }>[];
+    },
+  ): ActivityLaunch {
+    const key = profileKey(profileEmail);
+    const document = readDocument(key);
+    requirePlot(profileEmail, command.plotId);
+    const index = document.launches.findIndex(
+      (item) => item.id === command.launchId,
+    );
+    const previous = document.launches[index];
+    const activity =
+      previous &&
+      document.activities.find((item) => item.id === previous.activityId);
+    if (
+      !previous ||
+      !activity ||
+      activity.plotId !== command.plotId ||
+      activity.status !== "completed"
+    )
+      throw new PlotActivitySaveError(
+        "O lançamento não está disponível neste talhão.",
+      );
+    if (!isId(command.operationId))
+      throw new PlotActivitySaveError("Identifique a alteração.");
+    // Uma tentativa repetida após perda de confirmação usa a mesma operação.
+    if (
+      previous.revisions?.some(
+        (revision) => revision.operationId === command.operationId,
+      )
+    )
+      return previous;
+    if (JSON.stringify(previous) !== JSON.stringify(command.expected))
+      throw new PlotActivitySaveError(
+        "O lançamento foi alterado. Volte ao histórico e abra novamente.",
+      );
+    const category = requireActivityCategory(command.category);
+    if (previous.kind === "planned" && category !== activity.category)
+      throw new PlotActivitySaveError(
+        "A categoria planejada não pode ser alterada no lançamento.",
+      );
+    const executionDate = validateExecutionDate(
+      command.executionDate,
+      localCalendarDay(new Date()),
+    );
+    // Reconsulta o cadastro ao salvar para evitar valores desatualizados.
+    const available = command.supplies.length
+      ? supplyRepository.list(profileEmail)
+      : [];
+    if (
+      command.expectedSupplies?.some(
+        ({ id, supply }) =>
+          JSON.stringify(available.find((item) => item.id === id) ?? null) !==
+          JSON.stringify(supply),
+      )
+    )
+      throw new PlotActivitySaveError(
+        "Um insumo foi alterado. Volte ao histórico e abra novamente para revisar os valores.",
+      );
+    const snapshots = command.supplies.map((item) => {
+      const quantity = normalizeSupplyDecimal(item.quantity || "0", true);
+      const original = previous.costs?.supplies.find(
+        (supply) => supply.supplyId === item.supplyId,
+      );
+      const current = available.find((supply) => supply.id === item.supplyId);
+      if (!original && current?.exhausted)
+        throw new PlotActivitySaveError("Um insumo selecionado está esgotado.");
+      if (
+        original &&
+        current &&
+        original.unit !== current.unit &&
+        command.confirmedUnits?.[item.supplyId] !== current.unit
+      )
+        throw new PlotActivitySaveError(
+          `Confirme a quantidade de ${current.name} na unidade ${current.unit}.`,
+        );
+      const source = current ? snapshotUsedSupply(current, quantity) : original;
+      if (!source)
+        throw new PlotActivitySaveError("Um insumo não está disponível.");
+      return {
+        ...source,
+        quantity,
+        cost: calculateSupplyCost(
+          source.acquiredQuantity,
+          source.acquiredCost,
+          quantity,
+        ),
+      };
+    });
+    const calculated = calculateLaunchCosts(command.laborCost, snapshots);
+    const costs =
+      !previous.costs &&
+      command.laborCost === undefined &&
+      snapshots.length === 0
+        ? undefined
+        : calculated;
+    if (
+      executionDate === previous.executionDate &&
+      category === activity.category &&
+      JSON.stringify(costs) === JSON.stringify(previous.costs)
+    )
+      return previous;
+    const updated: ActivityLaunch = {
+      ...previous,
+      executionDate,
+      costs,
+      revisions: [
+        ...(previous.revisions ?? []),
+        {
+          executionDate: previous.executionDate,
+          category: activity.category,
+          notes: previous.notes,
+          costs: previous.costs,
+          savedAt: new Date().toISOString(),
+          operationId: command.operationId,
+        },
+      ],
+    };
+    document.launches[index] = updated;
+    if (category !== activity.category) {
+      const activityIndex = document.activities.findIndex(
+        (item) => item.id === activity.id,
+      );
+      document.activities[activityIndex] = { ...activity, category };
+    }
+    saveDocument(key, document);
+    return updated;
+  },
   listByProfile(profileEmail: string): PlotActivity[] {
     return readDocument(profileKey(profileEmail)).activities;
   },
@@ -277,9 +486,13 @@ export const plotActivityRepository = {
   // Reúne dados do mesmo documento antes de projetar o histórico do talhão.
   listHistory(profileEmail: string, plotId: string) {
     const { activities, launches } = readDocument(profileKey(profileEmail));
-    const byActivity = new Map(launches.map((launch) => [launch.activityId, launch]));
+    const byActivity = new Map(
+      launches.map((launch) => [launch.activityId, launch]),
+    );
     return activities
-      .filter((activity) => activity.plotId === plotId && activity.status !== "open")
+      .filter(
+        (activity) => activity.plotId === plotId && activity.status !== "open",
+      )
       .map((activity) => ({ activity, launch: byActivity.get(activity.id) }));
   },
 
@@ -389,15 +602,26 @@ export const plotActivityRepository = {
     let costs: ActivityLaunch["costs"];
     try {
       const choices = command.supplies ?? [];
-      const available = choices.length ? supplyRepository.list(profileEmail) : [];
+      const available = choices.length
+        ? supplyRepository.list(profileEmail)
+        : [];
       const used = choices.map(({ supplyId, quantity }) => {
-        const supply = available.find((item) => item.id === supplyId && !item.exhausted);
-        if (!supply) throw new Error("Um insumo selecionado não está disponível. Revise a seleção.");
+        const supply = available.find(
+          (item) => item.id === supplyId && !item.exhausted,
+        );
+        if (!supply)
+          throw new Error(
+            "Um insumo selecionado não está disponível. Revise a seleção.",
+          );
         return snapshotUsedSupply(supply, quantity);
       });
       costs = calculateLaunchCosts(command.laborCost, used);
     } catch (error) {
-      throw new PlotActivitySaveError(error instanceof Error ? error.message : "Não foi possível calcular os custos.");
+      throw new PlotActivitySaveError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível calcular os custos.",
+      );
     }
     let activityId: string;
     if (command.kind === "planned") {

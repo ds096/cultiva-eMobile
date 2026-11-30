@@ -1,7 +1,10 @@
 import * as Crypto from "expo-crypto";
 import { createMMKV } from "react-native-mmkv";
-import { normalizeStoredSupplyInput, normalizeSupplyInput } from "../domain/supply";
-import type { Supply, SupplyInput } from "../domain/supply";
+import {
+  normalizeStoredSupplyInput,
+  normalizeSupplyInput,
+} from "../domain/supply";
+import type { Supply, SupplyInput, SupplyRevision } from "../domain/supply";
 import { normalizeEmail } from "../utilities/email";
 
 type Storage = ReturnType<typeof createMMKV>;
@@ -22,7 +25,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 // Dados existentes são validados integralmente; falhas nunca viram lista vazia.
-function readSupply(value: unknown, email: string): Supply {
+function readSupply(value: unknown, email: string, version: number): Supply {
   if (
     !isRecord(value) ||
     typeof value.id !== "string" ||
@@ -35,6 +38,33 @@ function readSupply(value: unknown, email: string): Supply {
     throw new Error("Insumo armazenado inválido.");
   }
   const input = normalizeStoredSupplyInput(value as unknown as Supply);
+  if (version === 4 && !Array.isArray(value.revisions))
+    throw new Error("Revisões do insumo inválidas.");
+  const revisions: SupplyRevision[] = (
+    Array.isArray(value.revisions) ? value.revisions : []
+  ).map((revision: unknown) => {
+    if (
+      !isRecord(revision) ||
+      typeof revision.exhausted !== "boolean" ||
+      typeof revision.savedAt !== "string" ||
+      !Number.isFinite(Date.parse(revision.savedAt))
+    )
+      throw new Error("Revisão do insumo inválida.");
+    const data = normalizeStoredSupplyInput(revision as unknown as Supply);
+    if (
+      data.name !== revision.name ||
+      data.quantity !== revision.quantity ||
+      data.totalCost !== revision.totalCost ||
+      data.notes !== revision.notes ||
+      data.purchaseDate !== revision.purchaseDate
+    )
+      throw new Error("Revisão do insumo inválida.");
+    return {
+      ...data,
+      exhausted: revision.exhausted,
+      savedAt: revision.savedAt,
+    };
+  });
   if (
     input.name !== value.name ||
     input.quantity !== value.quantity ||
@@ -50,6 +80,7 @@ function readSupply(value: unknown, email: string): Supply {
     profileEmail: email,
     createdAt: value.createdAt,
     exhausted: value.exhausted,
+    revisions,
   };
 }
 
@@ -57,7 +88,7 @@ function save(email: string, supplies: Supply[]): void {
   try {
     getStorage().set(
       profileKey(email),
-      JSON.stringify({ schemaVersion: 3, supplies }),
+      JSON.stringify({ schemaVersion: 4, supplies }),
     );
   } catch {
     throw new Error("Não foi possível salvar os insumos.");
@@ -75,10 +106,7 @@ function setExhausted(
   const index = supplies.findIndex((supply) => supply.id === id);
   if (index === -1) throw new Error("Insumo não encontrado.");
   if (supplies[index].exhausted === exhausted) return supplies[index];
-  const updated: Supply = { ...supplies[index], exhausted };
-  supplies[index] = updated;
-  save(email, supplies);
-  return updated;
+  return supplyRepository.update(email, id, { ...supplies[index], exhausted });
 }
 
 export const supplyRepository = {
@@ -99,19 +127,22 @@ export const supplyRepository = {
     }
     if (
       !isRecord(document) ||
-      (document.schemaVersion !== 1 && document.schemaVersion !== 2 && document.schemaVersion !== 3) ||
+      (document.schemaVersion !== 1 &&
+        document.schemaVersion !== 2 &&
+        document.schemaVersion !== 3 &&
+        document.schemaVersion !== 4) ||
       !Array.isArray(document.supplies)
     ) {
       throw new Error("Documento de insumos inválido ou versão não suportada.");
     }
     const supplies = document.supplies.map((value: unknown) =>
-      readSupply(value, email),
+      readSupply(value, email, document.schemaVersion as number),
     );
     if (new Set(supplies.map((supply) => supply.id)).size !== supplies.length) {
       throw new Error("IDs de insumos duplicados.");
     }
     // Migra somente depois de validar todo o documento; falhas de escrita são explícitas.
-    if (document.schemaVersion !== 3) {
+    if (document.schemaVersion !== 4) {
       try {
         save(email, supplies);
       } catch {
@@ -140,9 +171,50 @@ export const supplyRepository = {
       profileEmail: email,
       createdAt: new Date().toISOString(),
       exhausted: false,
+      revisions: [],
     };
     save(email, [...supplies, supply]);
     return supply;
+  },
+
+  update(
+    profileEmail: string,
+    id: string,
+    input: Omit<SupplyInput, "purchaseDate"> & {
+      purchaseDate?: string;
+      exhausted: boolean;
+    },
+  ): Supply {
+    const email = normalizeEmail(profileEmail);
+    const supplies = supplyRepository.list(email);
+    const index = supplies.findIndex((item) => item.id === id);
+    if (index < 0) throw new Error("Insumo não encontrado.");
+    if (typeof input.exhausted !== "boolean")
+      throw new Error("Situação inválida.");
+    const previous = supplies[index];
+    const normalized = normalizeStoredSupplyInput(input);
+    // Guarda o estado anterior junto do instante da alteração.
+    const revision: SupplyRevision = {
+      name: previous.name,
+      quantity: previous.quantity,
+      unit: previous.unit,
+      totalCost: previous.totalCost,
+      ...(previous.purchaseDate && { purchaseDate: previous.purchaseDate }),
+      ...(previous.notes && { notes: previous.notes }),
+      exhausted: previous.exhausted,
+      savedAt: new Date().toISOString(),
+    };
+    const updated: Supply = {
+      ...previous,
+      ...normalized,
+      ...(normalized.purchaseDate === undefined && { purchaseDate: undefined }),
+      ...(normalized.notes === undefined && { notes: undefined }),
+      exhausted: input.exhausted,
+      revisions: [...(previous.revisions ?? []), revision],
+    };
+    supplies[index] = updated;
+    save(email, supplies);
+    return updated;
   },
 
   markExhausted(profileEmail: string, id: string): Supply {

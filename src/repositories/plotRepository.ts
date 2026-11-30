@@ -186,6 +186,33 @@ function readPlot(value: unknown, profileEmail: string): Plot {
 }
 
 export const plotRepository = {
+  update(profileEmail: string, id: string, input: PlotInput): Plot {
+    const email = normalizeEmail(profileEmail);
+    const plots = plotRepository.list(email);
+    const index = plots.findIndex((plot) => plot.id === id);
+    if (index < 0) throw new Error("Talhão não encontrado.");
+    const plot = plots[index];
+    // Acrescenta uma revisão sem alterar a identidade ou os registros anteriores.
+    const version = Math.max(...plot.revisions.map((item) => item.version)) + 1;
+    if (!Number.isSafeInteger(version)) throw new Error("Versão inválida.");
+    const updated: Plot = {
+      ...plot,
+      revisions: [
+        ...plot.revisions,
+        {
+          version,
+          savedAt: new Date().toISOString(),
+          data: normalizePlotInput(input),
+        },
+      ],
+    };
+    plots[index] = updated;
+    getStorage().set(
+      getProfileKey(email),
+      JSON.stringify({ schemaVersion: 1, plots }),
+    );
+    return updated;
+  },
   findById(profileEmail: string, id: string): Plot | undefined {
     return plotRepository.list(profileEmail).find((plot) => plot.id === id);
   },

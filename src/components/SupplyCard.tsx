@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "react-native-paper";
 import type { Supply } from "../domain/supply";
 import { tokens } from "../theme/theme";
+import { EditIconButton } from "./FormControls";
 
 // Preserva a precisão dos valores armazenados como texto ao exibi-los.
 function displayDecimal(value: string, currency = false): string {
@@ -15,14 +16,27 @@ function displayDecimal(value: string, currency = false): string {
 type SupplyCardProps = {
   supply: Supply;
   onPressStatus: (supply: Supply) => void;
+  onPressEdit: (supply: Supply) => void;
 };
 
-export function SupplyCard({ supply, onPressStatus }: SupplyCardProps) {
+export function SupplyCard({
+  supply,
+  onPressStatus,
+  onPressEdit,
+}: SupplyCardProps) {
   const current = supply.exhausted ? "Esgotado" : "Disponível";
   const next = supply.exhausted ? "disponível" : "esgotado";
   return (
     <View style={styles.card}>
-      <Text variant="titleMedium">{supply.name}</Text>
+      <View style={styles.header}>
+        <Text variant="titleMedium" style={styles.title}>
+          {supply.name}
+        </Text>
+        <EditIconButton
+          label={`Editar insumo ${supply.name}`}
+          onPress={() => onPressEdit(supply)}
+        />
+      </View>
       <Text variant="bodyLarge">
         Quantidade: {displayDecimal(supply.quantity)} {supply.unit}
       </Text>
@@ -57,6 +71,8 @@ export function SupplyCard({ supply, onPressStatus }: SupplyCardProps) {
 }
 
 const styles = StyleSheet.create({
+  header: { flexDirection: "row", alignItems: "flex-start" },
+  title: { flex: 1 },
   card: {
     backgroundColor: tokens.color.surface,
     borderColor: tokens.color.border,

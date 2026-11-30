@@ -22,12 +22,13 @@ export type LaunchCosts = Readonly<{
 }>;
 
 // Valores são inteiros de centésimos: evita erros de ponto flutuante.
-function hundredths(value: string): bigint {
+export function hundredths(value: string): bigint {
   const [whole, fraction = ""] = value.split(".");
   return BigInt(whole) * BigInt(100) + BigInt((fraction + "00").slice(0, 2));
 }
 
-function decimal(cents: bigint): string {
+export function decimal(cents: bigint): string {
+  if (cents < BigInt(0)) return `-${decimal(-cents)}`;
   return `${cents / BigInt(100)}.${String(cents % BigInt(100)).padStart(2, "0")}`;
 }
 
@@ -95,6 +96,7 @@ export function calculateLaunchCosts(
 }
 
 export function formatCost(value: string): string {
+  if (value.startsWith("-")) return `-${formatCost(value.slice(1))}`;
   const [whole, fraction = ""] = value.split(".");
   return `R$ ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${(fraction + "00").slice(0, 2)}`;
 }

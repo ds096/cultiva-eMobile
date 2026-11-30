@@ -39,7 +39,7 @@ No início de cada módulo, reunir em uma única apresentação as perguntas de 
 | Dispositivos | Um celular por produtor como premissa; sem bloqueio de login em outro aparelho. Resolução de edições concorrentes entre vários dispositivos fora do escopo inicial. |
 | Sincronização | Entre celular e backend próprio; contratos e tratamento de falhas pendentes. |
 | Fotos | Arquivo persistente no celular e armazenamento de objetos no servidor. |
-| Revisões | Talhões devem preservar histórico e exibir a versão atual; planos são uma exceção aprovada, sem histórico de revisões. A política das demais entidades editáveis permanece a confirmar. Lançamentos não são editáveis. |
+| Revisões | Talhões e lançamentos preservam versões anteriores e exibem a versão atual; planos são uma exceção aprovada, sem histórico de revisões. |
 | Números | Decimais no domínio com política comum, strings decimais canônicas no JSON e momento documentado de arredondamento dos totais. Detalhamento pendente. |
 | Integrações | Sem APIs de terceiros no escopo inicial; a comunicação com o backend próprio continua necessária. |
 
@@ -47,7 +47,7 @@ A sequência aprovada é construir o fluxo local primeiro e depois autenticaçã
 
 ## 3. Funcionalidades obrigatórias e jornada
 
-São obrigatórios: acesso, gestão de talhões, planos de manejo, importação e gestão de atividades, cadastro de insumos, lançamento único, histórico e consulta sem edição, fotos, operação offline, sincronização, calendário e lembretes. Calendário e lembretes foram confirmados nesta conversa; suas regras específicas ainda precisam ser definidas.
+São obrigatórios: acesso, gestão de talhões, planos de manejo, importação e gestão de atividades, cadastro de insumos, lançamento único, histórico e edição de lançamentos, fotos, operação offline, sincronização, calendário e lembretes. Calendário e lembretes foram confirmados nesta conversa; suas regras específicas ainda precisam ser definidas.
 
 Jornada da versão integrada:
 
@@ -58,7 +58,7 @@ Jornada da versão integrada:
 5. Consulta o planejamento e o calendário, identifica atividades em aberto ou atrasadas e faz ajustes permitidos. Recebe lembretes conforme regras a definir.
 6. Cadastra insumos antes de selecioná-los em um lançamento, quando houver uso de insumos.
 7. Registra a execução em lançamento único, com custos, insumos, observações e fotos aplicáveis.
-8. Consulta histórico e detalhes do lançamento, sem opção de editar.
+8. Consulta o histórico e os detalhes e pode editar o lançamento.
 9. Sem conexão, os registros ficam persistidos localmente e indicados como pendentes até serem aceitos pelo backend. Fotos podem ter envio pendente separado.
 
 Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-mail. Não apresentar essa seleção como autenticação, nem exibir confirmação de sincronização sem backend. Não inserir dados fictícios em perfis reais.
@@ -91,7 +91,7 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 - A edição e a exclusão de atividades planejadas, inclusive importadas, seguem previstas.
 - Uma atividade pendente fica em aberto durante o dia previsto e aparece como atrasada a partir do dia local seguinte. Um lançamento a conclui. Cancelar após confirmação preserva a atividade, impede lançamento e a remove das listas de planejamento e do calendário.
 - O seletor compartilhado abre ao tocar no campo e permite navegar por mês e ano. Em espaços estreitos ou com fonte ampliada, os dias do mês aparecem em uma lista visual.
-- Os documentos locais de planos usam a versão 3 e os de atividades usam a versão 5, nas mesmas chaves por perfil. A leitura dos formatos anteriores usa a data inicial como data única, preserva os campos antigos e usa a categoria Outros se não houver categoria registrada. Lançamentos anteriores não recebem custos inventados; a próxima gravação conserva seus dados no formato atual.
+- Os documentos locais de planos usam a versão 3 e os de atividades usam a versão 6, nas mesmas chaves por perfil. A leitura dos formatos anteriores usa a data inicial como data única, preserva os campos antigos e usa a categoria Outros se não houver categoria registrada. Lançamentos anteriores não recebem custos inventados; a próxima gravação conserva seus dados no formato atual.
 - Datas planejadas e de execução são datas de calendário; instantes de auditoria e sincronização são conceitos separados para evitar mudança de dia por fuso horário.
 - A regra para excluir atividade que possui lançamento está pendente. Não apagar lançamento ou histórico em cascata.
 - Repetir tecnicamente uma importação não pode duplicar atividades. Nova importação intencional deve ser distinguida de reenvio.
@@ -102,10 +102,10 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 - No fluxo local, data de execução até hoje, custo de mão de obra e insumos opcionais. O formulário de lançamento não solicita observações; observações de lançamentos anteriores são preservadas. Talhão e categoria são somente leitura ao lançar uma atividade planejada e selecionáveis no lançamento avulso. Fotos são previstas para etapa posterior.
 - Nem todo lançamento utiliza insumos, fotos ou gastos. Não tornar todos os campos obrigatórios sem regra definida.
 - O formulário pode ser ajustado antes de salvar. Eventual rascunho não é lançamento salvo e não está automaticamente incluído no escopo.
-- Após salvamento local, o lançamento é imutável, mesmo antes da sincronização. Não criar tela, ação, caso de uso ou endpoint para editar seus dados de negócio.
+- O produtor pode editar lançamentos locais pelo histórico. A versão anterior e as observações são preservadas. Ao salvar, os insumos usados são recalculados com os dados atuais da aquisição, inclusive se estiverem esgotados; um insumo ausente mantém os dados registrados. Alteração de unidade exige confirmação da quantidade. A categoria de atividade planejada permanece vinculada ao planejamento.
 - Consultar detalhes pelo histórico do talhão. Preservar conteúdo original e auditoria de criação e sincronização. O histórico local exibe realizadas e canceladas, por data de execução ou cancelamento, da mais recente à mais antiga; dados sem data ficam ao final. Cancelamentos novos registram o dia local; antigos permanecem sem data. Uma execução posterior à data prevista é apresentada como realizada em atraso.
 - Atualizar estado de envio ou associar resultado do upload de foto já prevista não altera os dados de negócio. Reenvio técnico mantém o conteúdo original.
-- O tratamento de lançamento salvo incorretamente ou rejeitado pelo backend está pendente. Não convertê-lo em edição, exclusão ou substituição automática.
+- O tratamento de lançamento rejeitado pelo backend e a sincronização de revisões permanecem pendentes.
 
 ### Insumos, quantidades e custos
 

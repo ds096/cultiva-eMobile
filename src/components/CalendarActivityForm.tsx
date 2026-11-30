@@ -65,6 +65,7 @@ type Props = {
   mode: CalendarActivityMode;
   initialDate?: string;
   plots: Plot[];
+  fixedPlotId?: string;
   activity?: PlotActivity;
   onSave: (
     command: CalendarActivityCommand,
@@ -79,6 +80,7 @@ export function CalendarActivityForm({
   mode,
   initialDate,
   plots,
+  fixedPlotId,
   activity,
   onSave,
   onSaved,
@@ -95,7 +97,7 @@ export function CalendarActivityForm({
   );
   const [date, setDate] = useState(initialValue);
   const [plotId, setPlotId] = useState(
-    activity?.plotId ?? (plots.length === 1 ? plots[0].id : ""),
+    activity?.plotId ?? fixedPlotId ?? (plots.length === 1 ? plots[0].id : ""),
   );
   const [category, setCategory] = useState<ActivityCategory>();
   const [notes, setNotes] = useState("");
@@ -162,7 +164,7 @@ export function CalendarActivityForm({
     laborCost ||
     usedSupplies.length ||
     date?.slice(0, 10) !== initialValue?.slice(0, 10) ||
-    (plots.length > 1 && !activity && plotId) ||
+    (plots.length > 1 && !activity && !fixedPlotId && plotId) ||
     retrying,
   );
   const plotOptions = plots.map((plot) => ({
@@ -370,18 +372,22 @@ export function CalendarActivityForm({
             </>
           ) : (
             <>
-              <SelectField
-                label="Talhão"
-                title="Selecionar talhão"
-                options={plotOptions}
-                value={plotId}
-                error={errors.plot}
-                disabled={locked}
-                onChange={(value) => {
-                  setPlotId(value);
-                  updateField("plot");
-                }}
-              />
+              {fixedPlotId ? (
+                <Text variant="titleMedium">{plotName}</Text>
+              ) : (
+                <SelectField
+                  label="Talhão"
+                  title="Selecionar talhão"
+                  options={plotOptions}
+                  value={plotId}
+                  error={errors.plot}
+                  disabled={locked}
+                  onChange={(value) => {
+                    setPlotId(value);
+                    updateField("plot");
+                  }}
+                />
+              )}
               <SelectField
                 label="Categoria"
                 title="Selecionar categoria"

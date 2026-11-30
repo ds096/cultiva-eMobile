@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { FlatList, Modal, ScrollView, StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { Button, Text } from "react-native-paper";
+import { MaterialDesignIcons } from "@react-native-vector-icons/material-design-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useProfile } from "../../context/ProfileContext";
 import type { Supply } from "../../domain/supply";
@@ -73,6 +74,7 @@ export default function SuppliesScreen() {
         ListHeaderComponent={
           <Button
             mode="contained"
+            icon={({ size, color }) => <MaterialDesignIcons name="plus" size={size} color={color} />}
             onPress={() => router.push("/createSupply")}
             style={styles.createButton}
             contentStyle={styles.buttonContent}
@@ -83,6 +85,7 @@ export default function SuppliesScreen() {
         renderItem={({ item }) => (
           <SupplyCard
             supply={item}
+            onPressEdit={(supply) => router.push({ pathname: "/createSupply", params: { id: supply.id } })}
             onPressStatus={(supply) => {
               setConfirmationError("");
               setSelectedSupply(supply);
