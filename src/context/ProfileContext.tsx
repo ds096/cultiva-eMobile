@@ -1,6 +1,7 @@
 import { createContext, useContext, useState } from "react";
 import type { ReactNode } from "react";
 import { profileRepository } from "../repositories/profileRepository";
+import { refreshReminders, stopReminders } from "../services/reminderService";
 
 // Preserva o contrato consumido pelo layout atual.
 type RestorationStatus = "loading" | "ready" | "error";
@@ -17,7 +18,7 @@ type ProfileContextType = {
   restorationStatus: RestorationStatus;
   restoreProfile: () => void;
   selectProfile: (email: string) => void;
-  clearProfile: () => void;
+  clearProfile: () => Promise<void>;
 };
 
 // O valor padrão denuncia a ausência do provedor.
@@ -53,9 +54,16 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   }
 
   // Só confirma a saída depois de remover a seleção persistida.
-  function clearProfile() {
-    profileRepository.remove();
-    setProfile({ email: null, restorationStatus: "ready" });
+  async function clearProfile() {
+    // Cancela primeiro para evitar avisos após a saída do perfil.
+    try {
+      await stopReminders();
+      profileRepository.remove();
+      setProfile({ email: null, restorationStatus: "ready" });
+    } catch (error) {
+      void refreshReminders(profile.email);
+      throw error;
+    }
   }
 
   // Compartilha o estado e as ações com os componentes descendentes.

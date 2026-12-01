@@ -109,6 +109,21 @@ function assertUnique(
 }
 
 export const planRepository = {
+  validateExport(
+    profileEmail: string,
+    document: Record<string, unknown>,
+  ): void {
+    if (!Array.isArray(document.plans)) throw new Error("Planos inválidos.");
+    const plans = document.plans.map((item) =>
+      readPlan(
+        item,
+        normalizeEmail(profileEmail),
+        document.schemaVersion !== 3,
+      ),
+    );
+    if (new Set(plans.map((item) => item.id)).size !== plans.length)
+      throw new Error("Planos duplicados.");
+  },
   list(profileEmail: string): Plan[] {
     const email = normalizeEmail(profileEmail);
     const raw = getStorage().getString(profileKey(email));

@@ -4,6 +4,7 @@ import { ProfileProvider, useProfile } from "../context/ProfileContext";
 import { ActivityIndicator, PaperProvider, Text } from "react-native-paper";
 import { ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ReminderCoordinator } from "../components/ReminderCoordinator";
 
 // Define a disponibilidade das telas a partir da seleção local de perfil.
 function Navigation() {
@@ -86,6 +87,7 @@ export default function Layout() {
     // Disponibiliza o tema personalizado aos componentes Paper descendentes.
     <PaperProvider theme={theme}>
       <ProfileProvider>
+        <ReminderCoordinator />
         <Navigation />
       </ProfileProvider>
     </PaperProvider>

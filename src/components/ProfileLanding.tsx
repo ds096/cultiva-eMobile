@@ -42,9 +42,9 @@ export default function ProfileLanding({ email }: { email: string }) {
           Tentar novamente
         </Button>
         <Button
-          onPress={() => {
+          onPress={async () => {
             try {
-              clearProfile();
+              await clearProfile();
             } catch {
               setExitError("Não foi possível sair do perfil. Tente novamente.");
             }

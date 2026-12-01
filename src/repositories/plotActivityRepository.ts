@@ -18,6 +18,7 @@ import {
 } from "../domain/plotActivity";
 import { localCalendarDay } from "../utilities/activityDateInput";
 import { normalizeEmail } from "../utilities/email";
+import { emitRemindersChanged } from "../utilities/reminderEvents";
 import { planRepository } from "./planRepository";
 import { plotRepository } from "./plotRepository";
 import {
@@ -320,6 +321,7 @@ function readDocument(key: string): Document {
 
 function saveDocument(key: string, document: Document): void {
   getStorage().set(key, JSON.stringify({ schemaVersion: 6, ...document }));
+  emitRemindersChanged();
 }
 
 function requirePlot(profileEmail: string, plotId: string): void {
@@ -331,6 +333,10 @@ function requirePlot(profileEmail: string, plotId: string): void {
 }
 
 export const plotActivityRepository = {
+  // A leitura valida vínculos sem gravar ou migrar o documento.
+  validateExport(profileEmail: string): void {
+    readDocument(profileKey(profileEmail));
+  },
   updateLaunch(
     profileEmail: string,
     command: {
@@ -714,6 +720,7 @@ export const plotActivityRepository = {
       return {
         category: requireActivityCategory(model.category),
         notes: model.notes ?? model.description,
+        ...(model.notify !== undefined && { notify: model.notify }),
         plannedDate: requireActivityDate(choice.plannedDate),
         id,
         plotId: command.plotId,

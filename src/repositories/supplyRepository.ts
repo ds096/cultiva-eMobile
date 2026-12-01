@@ -110,6 +110,25 @@ function setExhausted(
 }
 
 export const supplyRepository = {
+  validateExport(
+    profileEmail: string,
+    document: Record<string, unknown>,
+  ): void {
+    if (
+      !Array.isArray(document.supplies) ||
+      typeof document.schemaVersion !== "number"
+    )
+      throw new Error("Insumos inválidos.");
+    const supplies = document.supplies.map((item) =>
+      readSupply(
+        item,
+        normalizeEmail(profileEmail),
+        document.schemaVersion as number,
+      ),
+    );
+    if (new Set(supplies.map((item) => item.id)).size !== supplies.length)
+      throw new Error("Insumos duplicados.");
+  },
   list(profileEmail: string): Supply[] {
     const email = normalizeEmail(profileEmail);
     let raw: string | undefined;

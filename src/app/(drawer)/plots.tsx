@@ -57,12 +57,12 @@ export default function PlotsScreen() {
     );
   }
 
-  function handleExit() {
+  async function handleExit() {
     setErro("");
 
     try {
       // Após remover a seleção, o provedor atualiza email para null.
-      clearProfile();
+      await clearProfile();
     } catch {
       // A mensagem permite compreender por que a tela permaneceu aberta.
       setErro("Não foi possível sair do perfil. Tente novamente.");

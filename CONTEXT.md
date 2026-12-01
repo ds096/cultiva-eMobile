@@ -47,7 +47,7 @@ A sequência aprovada é construir o fluxo local primeiro e depois autenticaçã
 
 ## 3. Funcionalidades obrigatórias e jornada
 
-São obrigatórios: acesso, gestão de talhões, planos de manejo, importação e gestão de atividades, cadastro de insumos, lançamento único, histórico e edição de lançamentos, fotos, operação offline, sincronização, calendário e lembretes. Calendário e lembretes foram confirmados nesta conversa; suas regras específicas ainda precisam ser definidas.
+São obrigatórios: acesso, gestão de talhões, planos de manejo, importação e gestão de atividades, cadastro de insumos, lançamento único, histórico e edição de lançamentos, fotos, operação offline, sincronização, calendário e lembretes.
 
 Jornada da versão integrada:
 
@@ -55,7 +55,7 @@ Jornada da versão integrada:
 2. Encontra talhões e planos vazios, com orientação para criar seus próprios cadastros.
 3. Cadastra um talhão e cria um plano com atividades e datas previstas.
 4. Importa o plano para um ou mais talhões ou cria atividades diretamente no talhão.
-5. Consulta o planejamento e o calendário, identifica atividades em aberto ou atrasadas e faz ajustes permitidos. Recebe lembretes conforme regras a definir.
+5. Consulta o planejamento e o calendário, identifica atividades em aberto ou atrasadas e faz ajustes permitidos. Recebe lembretes conforme suas preferências.
 6. Cadastra insumos antes de selecioná-los em um lançamento, quando houver uso de insumos.
 7. Registra a execução em lançamento único, com custos, insumos, observações e fotos aplicáveis.
 8. Consulta o histórico e os detalhes e pode editar o lançamento.
@@ -121,9 +121,11 @@ Na etapa de aprendizagem local, o primeiro passo é selecionar um perfil por e-m
 
 ### Calendário e lembretes
 
-- Ambos fazem parte da versão planejada. Construir consulta do planejamento no calendário e notificações locais na etapa local.
+- A etapa local oferece consulta do planejamento no calendário e notificações locais.
 - O calendário mostra apenas pendências: primeiro as do dia selecionado sob o título “Atividades do dia”, somente quando existirem, depois as demais atividades do mês e os atrasos de outros meses. Sem dia selecionado, mostra os dois últimos grupos. Em cada grupo, ordenar por data prevista, talhão e categoria; atividades futuras de outros meses aparecem ao navegar até eles. Informar quando toda a lista estiver sem pendências. O marcador de uma data indica a presença de pendência. Concluídas e canceladas não aparecem na agenda.
-- Horários, antecedência, repetição e reagendamento de lembretes permanecem a definir.
+- O produtor pode ativar notificações e escolher entre avisar todas as pendências ou apenas as marcadas individualmente. O planejamento avulso oferece a marcação, inicialmente ligada; importações copiam a marcação do plano. Atividades antigas sem preferência não são avisadas no modo individual.
+- Lembretes locais ocorrem às 8h do dia previsto e a cada quatro dias de atraso, enquanto a atividade estiver pendente. A agenda cobre os próximos 30 dias e é renovada ao abrir ou retomar o app. O primeiro lembrete elegível é enviado ao ativar após o horário. A entrega está sujeita às regras do Android.
+- Ao sair do perfil, os lembretes agendados são suspensos e voltam a ser reconciliados ao selecionar o perfil. Tocar no aviso abre o calendário na data prevista.
 - Tratar ausência ou revogação de permissão e falhas de agendamento sem impedir salvar os registros. O comportamento específico será acordado no módulo.
 - Não concluir, alterar ou excluir atividades apenas porque um lembrete foi exibido.
 
@@ -143,10 +145,9 @@ O [GUIA.md](GUIA.md) organiza os módulos e registra o histórico de aprendizage
 
 | Pendência | Definir antes de |
 | --- | --- |
-| Campos adicionais de insumos e regras de lembretes | Definir antes de ampliar os respectivos formulários e funcionalidades. |
+| Campos adicionais de insumos | Definir antes de ampliar os formulários e funcionalidades de insumos. |
 | Política decimal geral além dos custos locais acordados | Implementar outros cálculos e contratos remotos. |
 | Exclusão de atividade com lançamento | Disponibilizar essa operação. |
-| Calendário e regras de lembretes | Implementar essas funcionalidades. |
 | Limites e política de arquivos e fotos | Implementar captura e persistência de fotos. |
 | Autenticação, sessão remota, segurança e autorização | Implementar acesso remoto e APIs. |
 | Modelagem, índices, driver/ODM e hospedagem MongoDB | Implementar persistência do backend. |

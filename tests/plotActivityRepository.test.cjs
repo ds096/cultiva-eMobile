@@ -57,6 +57,7 @@ const { getCalendarMonth } = require("../src/domain/calendar.ts");
 const { calculateSupplyCost, calculateLaunchCosts } = require("../src/domain/activityCost.ts");
 const { supplyRepository } = require("../src/repositories/supplyRepository.ts");
 const { localCalendarDay } = require("../src/utilities/activityDateInput.ts");
+const { onRemindersChanged } = require("../src/utilities/reminderEvents.ts");
 Module._load = originalLoad;
 
 function setup(email) {
@@ -89,6 +90,18 @@ function setup(email) {
 function activityWrites() {
   return writes.filter((id) => id === activityStore).length;
 }
+
+test("falha de atualização de lembretes não impede salvar atividade", () => {
+  const email = "falha-lembrete@example.com";
+  const plot = plotRepository.create(email, { name: "Norte", area: 1, crops: [{ name: "Café", quantity: 1 }] });
+  const unsubscribe = onRemindersChanged(() => { throw new Error("Falha de lembrete"); });
+  try {
+    repo.createPlanned(email, { id: "manual", plotId: plot.id, input: { category: "Outros", plannedDate: "2026-12-01", notify: true } });
+    assert.equal(repo.list(email, plot.id).length, 1);
+  } finally {
+    unsubscribe();
+  }
+});
 
 test("edição usa custo atual do insumo esgotado e preserva revisão e repetição", () => {
   const email = "editar-lancamento@example.com";
@@ -221,6 +234,17 @@ test("importa uma seleção, ajusta datas e preserva cópias após alterações 
   assert.deepEqual(repo.list(email, plot.id), copies);
   assert.deepEqual(repo.importFromPlan(email, command), receipt);
   assert.equal(activityWrites(), before + 1);
+});
+
+test("importação mantém a escolha individual de lembrete do plano", () => {
+  const email = "lembretes-importados@example.com";
+  const plot = plotRepository.create(email, { name: "Norte", area: 1, crops: [{ name: "Café", quantity: 1 }] });
+  const plan = planRepository.createWithActivities(email, { name: "Plano" }, [
+    { category: "Irrigação", notify: true }, { category: "Outros", notify: false },
+  ]);
+  repo.importFromPlan(email, { id: "importar-lembretes", plotId: plot.id, planId: plan.id,
+    selection: plan.activities.map((activity) => ({ planActivityId: activity.id, plannedDate: "2027-01-01" })) });
+  assert.deepEqual(repo.list(email, plot.id).map((item) => item.notify), [true, false]);
 });
 
 test("mantém o dia de vencimento em aberto e deriva atraso pelo dia local", () => {

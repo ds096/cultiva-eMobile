@@ -61,7 +61,7 @@ Module._load = function (request, ...args) {
       View: "View",
     };
   if (request === "react-native-paper")
-    return { Text: "Text", TouchableRipple: "TouchableRipple" };
+    return { Text: "Text", TouchableRipple: "TouchableRipple", Switch: "Switch" };
   if (request === "@react-native-vector-icons/material-design-icons")
     return { MaterialDesignIcons: component("Icon") };
   if (request === "expo-crypto") return { randomUUID: () => "launch-id" };
@@ -229,6 +229,19 @@ test("observações permanecem disponíveis ao planejar", () => {
       (n) => n.type === FormField && n.props.id === "calendar-activity-notes",
     ),
   );
+});
+
+test("planejamento avulso permite desmarcar lembrete e grava a escolha", () => {
+  states = []; cursor = 0; effects = []; saved = undefined;
+  const planningProps = { ...props, mode: "plan", initialDate: "2026-01-01" };
+  const renderPlanning = () => { cursor = 0; return CalendarActivityForm(planningProps); };
+  let tree = renderPlanning();
+  find(tree, (node) => node.type === SelectField && node.props.label === "Categoria").props.onChange("Irrigação");
+  find(tree, (node) => node.type === "Switch" && node.props.accessibilityLabel === "Receber notificação para esta atividade").props.onValueChange(false);
+  tree = renderPlanning();
+  find(tree, (node) => node.type === FormButton && node.props.label === "Salvar planejamento").props.onPress();
+  assert.equal(saved.kind, "plan");
+  assert.equal(saved.input.notify, false);
 });
 
 test("mão de obra completa centavos ao sair sem preencher campo vazio", () => {

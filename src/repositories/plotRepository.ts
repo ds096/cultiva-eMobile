@@ -4,6 +4,7 @@ import { normalizeEmail } from "../utilities/email";
 import { normalizePlotInput } from "../domain/plot";
 import * as Crypto from "expo-crypto";
 import type { Crop, Plot, PlotInput, PlotRevision } from "../domain/plot";
+import { emitRemindersChanged } from "../utilities/reminderEvents";
 
 /**
  * Repositório responsável por recuperar e validar os talhões
@@ -186,6 +187,17 @@ function readPlot(value: unknown, profileEmail: string): Plot {
 }
 
 export const plotRepository = {
+  validateExport(
+    profileEmail: string,
+    document: Record<string, unknown>,
+  ): void {
+    if (!Array.isArray(document.plots)) throw new Error("Talhões inválidos.");
+    const plots = document.plots.map((item) =>
+      readPlot(item, normalizeEmail(profileEmail)),
+    );
+    if (new Set(plots.map((item) => item.id)).size !== plots.length)
+      throw new Error("Talhões duplicados.");
+  },
   update(profileEmail: string, id: string, input: PlotInput): Plot {
     const email = normalizeEmail(profileEmail);
     const plots = plotRepository.list(email);
@@ -211,6 +223,7 @@ export const plotRepository = {
       getProfileKey(email),
       JSON.stringify({ schemaVersion: 1, plots }),
     );
+    emitRemindersChanged();
     return updated;
   },
   findById(profileEmail: string, id: string): Plot | undefined {

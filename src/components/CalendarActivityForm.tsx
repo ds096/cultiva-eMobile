@@ -10,7 +10,7 @@ import {
   StyleSheet,
   View,
 } from "react-native";
-import { Text, TouchableRipple } from "react-native-paper";
+import { Switch, Text, TouchableRipple } from "react-native-paper";
 import {
   ACTIVITY_CATEGORIES,
   type ActivityCategory,
@@ -101,6 +101,7 @@ export function CalendarActivityForm({
   );
   const [category, setCategory] = useState<ActivityCategory>();
   const [notes, setNotes] = useState("");
+  const [notify, setNotify] = useState(true);
   const [laborCost, setLaborCost] = useState("");
   const [supplyState, setSupplyState] = useState<{
     status: "loading" | "error" | "ready";
@@ -160,6 +161,7 @@ export function CalendarActivityForm({
   const locked = saving || retrying;
   const dirty = Boolean(
     category ||
+    (planning && !notify) ||
     notes ||
     laborCost ||
     usedSupplies.length ||
@@ -257,7 +259,7 @@ export function CalendarActivityForm({
           kind: "plan",
           id,
           plotId,
-          input: { category, notes, plannedDate: date },
+          input: { category, notes, plannedDate: date, notify },
         };
       } else if (activity) {
         command = {
@@ -424,6 +426,13 @@ export function CalendarActivityForm({
               }}
               editable={!locked}
             />
+          )}
+          {planning && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: tokens.space.sm }}>
+              <Text style={{ flex: 1 }}>Receber notificação</Text>
+              <Switch accessibilityLabel="Receber notificação para esta atividade"
+                value={notify} disabled={locked} onValueChange={setNotify} />
+            </View>
           )}
           {!planning && (
             <View style={styles.costs}>

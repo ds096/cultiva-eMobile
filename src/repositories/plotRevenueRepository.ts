@@ -76,6 +76,9 @@ function readDocument(key: string): PlotRevenue[] {
 }
 
 export const plotRevenueRepository = {
+  validateExport(profileEmail: string): void {
+    readDocument(profileKey(normalizeEmail(profileEmail)));
+  },
   list(profileEmail: string, plotId: string): PlotRevenue[] {
     return readDocument(profileKey(normalizeEmail(profileEmail))).filter(
       (revenue) => revenue.plotId === plotId,
